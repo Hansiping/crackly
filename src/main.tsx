@@ -15,6 +15,7 @@ let audio:AudioContext|undefined
 const sounds=createToySounds('strawberry')
 function App(){
  const [zh,language]=useState(navigator.language.startsWith('zh')),[mute,silence]=useState(false),[idx,select]=useState(0),[broken,open]=useState(false),[stress,write]=useState('')
+ const [focus,immerse]=useState(false)
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
  const [object,setObject]=useState<Worry|undefined>('limit')
  const match=matchWorry(stress)
@@ -26,6 +27,8 @@ function App(){
  const t=(en:string,cn:string)=>zh?cn:en
  useEffect(()=>{
  const host=ref.current!
+ function escape(e:KeyboardEvent){if(e.key==='Escape')immerse(false)}
+ window.addEventListener('keydown',escape)
  function emit(e:ToyEvent){
  sounds.play(muted.current?undefined:audio,e)
  if(e==='break'){open(true);write('');setCount(c=>c+1);navigator.vibrate?.(22)}
@@ -56,7 +59,7 @@ function App(){
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)stop()}
  window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop)
  host.addEventListener('resettoy',stop)
- return ()=>{stop();toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
+ return ()=>{stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function apply(image:HTMLCanvasElement|null){
@@ -97,27 +100,32 @@ function App(){
    heart:t('You’ll be okay ♡','一切都会好起来的 ♡')
  }
  function submit(){
+   if(!stress.trim())return
+   if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
    if(match)makeObject(match)
    else if(stress.trim())apply(textPrint(stress.trim()))
  }
- return <main data-look={object??flavors[idx]}>
+ return <main className={focus?'focus':''} data-look={object??flavors[idx]}>
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
- <button aria-pressed={!mute} onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button></header>
+ <button aria-pressed={!mute} onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button>
+ <button className="zoom" aria-label={t(focus?'Exit focus':'Focus mode',focus?'退出沉浸':'沉浸模式')} aria-pressed={focus} onClick={()=>immerse(!focus)}>
+ {focus?'×':<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>}</button></header>
  <section>
- <small>{count} · {t('CRACKS','已捏碎')}</small>
+ {enabled&&<form onSubmit={e=>{e.preventDefault();submit()}}>
+ <input aria-label={t("Worry","烦恼")} maxLength={32} value={stress} onChange={e=>{request.current++;if(print)apply(null);else if(broken||object)reset(idx);write(e.target.value)}} placeholder={t('Out of tokens? Heartbreak?','写下烦恼，试试「失恋」')}/>
+ <button disabled={!stress.trim()}>{match?t('Make toy','生成玩具'):t('Print','印上去')}</button>
+ </form>}
+
+  <small>{count} · {t('CRACKS','已捏碎')}</small>
  <h1>{object?names[object]:(zh?['草莓奶油','巧克力流心','冰晶果冻']:['Strawberry Milk','Choco Lava','Crystal Ice'])[idx]}</h1>
  <article><div ref={ref} className="stage"/><strong>{stress}</strong>
  {broken&&object==='limit'&&<span className="reward">∞</span>}</article>
  <div className="actions"><p aria-live="polite">{broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
  <button onClick={()=>reset(idx,object)}>↻ {t('Reset','复原')}</button></div>
- {enabled&&<form onSubmit={e=>{e.preventDefault();submit()}}>
- <input maxLength={32} value={stress} onChange={e=>{request.current++;if(print)apply(null);else if(broken||object)reset(idx);write(e.target.value)}} placeholder={t('Try “out of tokens” or “breakup”','写下烦恼，如「额度用完」「失恋」')}/>
- <button disabled={!stress.trim()}>{match?t('Make toy','生成玩具'):t('Print','印上去')}</button>
- </form>}
- <nav>
+ <nav aria-label={t("Toys","玩具")}>
  {enabled&&worries.map((key,i)=><button key={key} aria-pressed={object===key} onClick={()=>makeObject(key)}>
- <span aria-hidden="true">{['⌁','⏰','💗'][i]}</span>{(zh?['额度用完','闹钟','爱心']:['Limit','Alarm','Heart'])[i]}</button>)}
- {flavors.map((f,i)=><button key={f} aria-pressed={!object&&i===idx} onClick={()=>{write('');reset(i)}}><span aria-hidden="true">{['🍓','🍫','🧊'][i]}</span>{(zh?['草莓','巧克力','冰晶']:['Berry','Cocoa','Ice'])[i]}</button>)}
+ <img alt="" src={'/toys/'+key+'.webp'}/>{(zh?['额度','闹钟','爱心']:['Limit','Alarm','Heart'])[i]}</button>)}
+ {flavors.map((f,i)=><button key={f} aria-pressed={!object&&i===idx} onClick={()=>{write('');reset(i)}}><img alt="" src={'/toys/'+f+'.webp'}/>{(zh?['草莓','巧克力','冰晶']:['Berry','Cocoa','Ice'])[i]}</button>)}
  </nav>
  {enabled?<div className="prints">
  <input ref={file} hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic" onChange={e=>{void upload(e.target.files?.[0]);e.target.value=''}}/>
