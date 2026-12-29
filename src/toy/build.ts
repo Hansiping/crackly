@@ -175,7 +175,7 @@ export function buildBody(recipe: Recipe, detail: number, cells: number): Body {
   }
 
   // Studs. The fracture lives in the un-bent domain, so invert bend() with a few fixed point steps.
-  const roundStud = new SphereGeometry(1, 9, 7), hardStud = new OctahedronGeometry(1, 0)
+  const roundStud = new SphereGeometry(1, 9, 7), partStud = new SphereGeometry(1, 28, 18), hardStud = new OctahedronGeometry(1, 0)
   const m4 = new Matrix4(), quat = new Quaternion(), up = new Vector3(), side = new Vector3(), v = new Vector3()
   for (const stud of recipe.studs) {
     q.copy(stud.dir)
@@ -190,11 +190,12 @@ export function buildBody(recipe: Recipe, detail: number, cells: number): Body {
     up.normalize(); side.crossVectors(up, n)
     if (!stud.round) { const s = Math.sin(p.x * 91), c = Math.cos(p.x * 91); v.copy(side); side.multiplyScalar(c).addScaledVector(up, s); up.multiplyScalar(c).addScaledVector(v, -s) }
     quat.setFromRotationMatrix(m4.makeBasis(side, up, n))
-    const g = stud.round ? roundStud : hardStud
+    const part = stud.round && Math.max(stud.size.x, stud.size.y) > 0.06 // bells and feet, not seeds
+    const g = part ? partStud : stud.round ? roundStud : hardStud
     const gp = g.getAttribute('position'), gn = g.getAttribute('normal'), base = pos.length / 3
     for (let k = 0; k < gp.count; k++) {
       v.fromBufferAttribute(gp, k)
-      if (stud.round) { const taper = 1 - 0.38 * smooth(-0.2, 1, v.y); v.x *= taper; v.z *= taper }
+      if (stud.round && !part) { const taper = 1 - 0.38 * smooth(-0.2, 1, v.y); v.x *= taper; v.z *= taper }
       v.multiply(stud.size).applyQuaternion(quat).add(p)
       ea.fromBufferAttribute(gn, k).divide(stud.size).normalize().applyQuaternion(quat)
       vert(v.x, v.y, v.z, ea.x, ea.y, ea.z, stud.color.r, stud.color.g, stud.color.b, cell, 1, 1, 2)
@@ -202,7 +203,7 @@ export function buildBody(recipe: Recipe, detail: number, cells: number): Body {
     if (g.index) for (let k = 0; k < g.index.count; k++) index.push(base + g.index.getX(k))
     else for (let k = 0; k < gp.count; k++) index.push(base + k)
   }
-  roundStud.dispose(); hardStud.dispose()
+  roundStud.dispose(); partStud.dispose(); hardStud.dispose()
 
   const shell = new BufferGeometry()
   shell.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))

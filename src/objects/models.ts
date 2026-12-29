@@ -11,6 +11,10 @@ export interface Design {
   color:string
   edge:string
   filling:string
+  /** Tint of dents and swirls in the filling. Defaults to `color`. */
+  deep?:string
+  /** Sparkle inside the filling, 0 to 1. */
+  glitter?:number
   shape?:(p:Vector3)=>void
   draw:(ctx:CanvasRenderingContext2D)=>void
 }
@@ -22,7 +26,7 @@ function clockParts():Recipe['studs'] {
   }
   for(const sign of [-1,1]){
     part(sign*.59,.81,.075,.075,.19,.025,'#a87545')
-    part(sign*.59,.81,.32,.32,.162,.17,'#e8a453')
+    part(sign*.59,.81,.265,.265,.15,.19,'#ffb52e')
     part(sign*.59,.81,.066,.066,.055,.33,'#6a4640')
     part(sign*.48,-.88,.106,.106,.195,.1,'#224451')
   }
@@ -54,6 +58,6 @@ export function objectRecipe(key:Worry):Recipe{
     paint(_,p,out){return out.copy(edge).lerp(face,Math.min(1,Math.max(0,p.z/z+.32)))},
     shadow:key==='heart'?new Color('#9a3357'):base.shadow,wall:edge,inner:face,crumb:face,bodyRadius:()=>w,
     shell:{...base.shell,...(key==='limit'?{clearcoat:.04,roughness:.82}:{}),rim:face.clone().multiplyScalar(.12),crack:edge},
-    core:{...base.core,color:new Color(spec.filling),deep:key==='limit'?new Color('#00ad70'):face,rim:new Color('#fff6da').multiplyScalar(.28)},
+    core:{...base.core,color:new Color(spec.filling),glitter:spec.glitter,deep:key==='limit'?new Color('#00ad70'):new Color(spec.deep??spec.color),rim:new Color('#fff6da').multiplyScalar(.28)},
   }
 }

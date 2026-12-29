@@ -56,7 +56,7 @@ function body(x:number,y:number,z:number):P{
 }
 
 export const heart:Design={
-  half:HALF,power:2,color:'#ffc4da',edge:'#ff6ea3',filling:'#ff4f8b',
+  half:HALF,power:2,color:'#ffc4da',edge:'#ff6ea3',filling:'#ff4f8b',deep:'#ff2f74',glitter:.9,
   shape(p){
     const x=p.x/HALF[0],y=p.y/HALF[1],z=p.z/HALF[2],q=body(x,y,z)
     p.x=q[0];p.y=q[1];p.z=q[2]

@@ -129,7 +129,7 @@ function drawClock(ctx:CanvasRenderingContext2D){
 }
 
 export const alarm:Design={
-  half:HALF,power:2,color:'#2fb9b2',edge:'#0f6d74',filling:'#ffeec2',
+  half:HALF,power:2,color:'#2fb9b2',edge:'#0f6d74',filling:'#ffeec2',deep:'#ffb765',
   shape(p){
     const c=Math.cos(LEAN),s=Math.sin(LEAN),x=p.x/HALF[0],up=p.y/HALF[1],out=p.z/HALF[2]
     // Undo the lean first: bells and feet stay upright and every normal keeps facing outwards.

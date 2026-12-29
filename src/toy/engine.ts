@@ -30,7 +30,7 @@ interface Piece {
   /** 0 glued, 1 falling, 2 at rest */
   mode: number; delay: number; free: number; crack: number; hold: number; tilt: Vector3; age: number
 }
-interface Model { recipe: Recipe; body: Body; tex: DataTexture; group: Group; pieces: Piece[]; skins: Skin[]; picker: Mesh }
+interface Model { recipe: Recipe; body: Body; tex: DataTexture; group: Group; pieces: Piece[]; skins: Skin[]; picker: Mesh; gap: number }
 
 export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEvent) => void, options: EngineOptions = {}): Engine {
   const canvas = document.createElement('canvas')
@@ -81,7 +81,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   let model!: Model
   const cache = new Map<Flavor | Worry, Model>()
   let pressure = 0, down = false, cracked = false, broken = false, disposed = false
-  let reach = 0, ooze = 0, open = 0, squash = 0, squashV = 0, clock = 0, yaw = 0, sinceBreak = 9, pop = 0
+  let reach = 0, ooze = 0, open = 0, squash = 0, squashV = 0, clock = 0, yaw = 0, sinceBreak = 9, pop = 0, settle = 0
   const lean = new Vector2(), leanV = new Vector2()
   const target = new Vector3(0, 0, 1), focus = new Vector3(0, 0, 1), push = new Vector3(0, 0, -1)
   const dents = Array.from({ length: DENTS }, () => ({ at: new Vector3(), dir: new Vector3(0, 0, -1), depth: 0, v: 0 }))
@@ -109,12 +109,15 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     const picker = new Mesh(body.pick)
     group.visible = false
     stage.add(group)
-    return { recipe, body, tex, group, pieces, skins, picker }
+    // Clearance under the bare filling, e.g. where the clock stood on its feet.
+    body.core.computeBoundingBox()
+    const gap = Math.max(0, body.core.boundingBox!.min.y - recipe.floor - 0.01)
+    return { recipe, body, tex, group, pieces, skins, picker, gap }
   }
 
   function clearState() {
     pressure = 0; down = cracked = broken = false
-    reach = ooze = open = squash = squashV = pop = 0; sinceBreak = 9
+    settle = reach = ooze = open = squash = squashV = pop = 0; sinceBreak = 9
     lean.set(0, 0); leanV.set(0, 0)
     for (const d of dents) { d.depth = d.v = 0; d.at.set(0, 0, 1) }
     const { recipe, body } = model
@@ -153,11 +156,14 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     ndc.set(x * 2 - 1, 1 - y * 2)
     stage.updateMatrixWorld(); camera.updateMatrixWorld()
     model.picker.matrixWorld.copy(stage.matrixWorld)
+    const drop = soft.uDrop.value
+    model.picker.matrixWorld.elements[13] -= drop
     for (let i = 0; i < 9; i++) {
       ray.setFromCamera(ndc, camera)
       const hit = ray.intersectObject(model.picker, false)[0]
       if (hit) {
         target.copy(stage.worldToLocal(v1.copy(hit.point)))
+        target.y += drop
         // Between "away from the finger" and "into the body": feels right at the rim too.
         q1.copy(stage.quaternion).invert()
         push.copy(ray.ray.direction).applyQuaternion(q1).multiplyScalar(0.75).addScaledVector(v2.copy(target).normalize(), -0.65).normalize()
@@ -247,6 +253,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     }
     const bulge = !cracked ? 0 : broken ? 0.02 : (0.03 + 0.05 * smooth(CRACK, BREAK, pressure)) * (recipe.thickness / 0.05)
     ooze += (bulge - ooze) * (1 - Math.exp(-dt * (bulge > ooze ? 9 : 1.6)))
+    if (broken && settle < 1) settle = Math.min(1, settle + dt * 4.5)
     open += ((broken ? 1 : 0) - open) * (1 - Math.exp(-dt * 7))
 
     let busy = false
@@ -335,6 +342,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     s.vel.addScaledVector(v1, 0.35 * rnd())
     s.spin.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(late ? 5 : 8)
     s.pos.addScaledVector(c.normal, 0.05)
+    s.pos.y -= model.gap * settle * settle
     const n = weak ? 1 : 2
     for (let k = 0; k < n; k++) crumbs.spawn(v3.copy(s.pos).addScaledVector(v2.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5), c.radius), c.normal, 1 + rnd(), 0.024)
   }
@@ -347,6 +355,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     }
     soft.uSquash.value = squash; soft.uLean.value.copy(lean); soft.uFocus.value.copy(focus)
     soft.uReach.value = reach; soft.uOoze.value = ooze; soft.uOpen.value = open
+    soft.uDrop.value = model.gap * settle * settle
     model.tex.needsUpdate = true
     ground.pool.scale.setScalar((model.recipe.crown ? 2.0 : 2.75) * (1 + squash * 0.9))
   }

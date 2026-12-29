@@ -11,6 +11,7 @@ export function softUniforms() {
   return {
     uPrint: { value: null as CanvasTexture | null },
     uRing: {value:0},
+    uDrop: { value: 0 },
     uPrinted: { value: false },
     uDent: { value: Array.from({ length: DENTS }, () => new Vector4()) },
     uPush: { value: Array.from({ length: DENTS }, () => new Vector3(0, 0, -1)) },
@@ -29,7 +30,7 @@ export type Soft = ReturnType<typeof softUniforms>
 const soft = /* glsl */ `
 uniform vec4 uDent[${DENTS}];
 uniform vec3 uPush[${DENTS}];
-uniform float uSquash, uFloor;
+uniform float uSquash, uFloor, uDrop;
 uniform vec2 uLean;
 vec3 squish(vec3 p){
   vec3 q = p;
@@ -40,6 +41,7 @@ vec3 squish(vec3 p){
     float w = uDent[i].w;
     q += uPush[i] * w * exp(-r) + away * w * .3 * r * exp(-r * .72);
   }
+  q.y -= uDrop;
   float h = max(0., q.y - uFloor);
   float belly = h * max(0., 2.1 - h);
   q.xz *= 1. + uSquash * (.3 + .38 * belly);
@@ -187,8 +189,8 @@ export function coreSkin(recipe: Recipe, shared: Soft): Skin {
   const material = new MeshPhysicalMaterial({ color: c.color, roughness: c.roughness, clearcoat: c.clearcoat, clearcoatRoughness: 0.16, envMapIntensity: c.env })
   return pair(material, {
     key: 'core', vertex: coreVertex,
-    uniforms: { ...shared, uDeep: { value: c.deep }, uRim: { value: c.rim }, uGlow: { value: c.glow } },
-    head: 'varying float vHollow; varying float vDepth; varying vec3 vRest; uniform vec3 uDeep, uRim; uniform float uGlow;',
+    uniforms: { ...shared, uDeep: { value: c.deep }, uRim: { value: c.rim }, uGlow: { value: c.glow }, uGlitter: { value: c.glitter ?? 0 } },
+    head: 'varying float vHollow; varying float vDepth; varying vec3 vRest; uniform vec3 uDeep, uRim; uniform float uGlow, uGlitter;',
     color: `
       float swirl = sin(vRest.y * 8. + sin(vRest.x * 5. + vRest.z * 3.) * 1.8 + vRest.x * 3.);
       diffuseColor.rgb = mix(diffuseColor.rgb, uDeep, .22 * smoothstep(.35, 1., swirl) * (1. - smoothstep(0., .03, vDepth)));
@@ -196,7 +198,15 @@ export function coreSkin(recipe: Recipe, shared: Soft): Skin {
       diffuseColor.rgb *= mix(vec3(1.), uDeep, saturate(vHollow * 1.35));`,
     // Cheap translucency: light leaks through thin edges and fills the shaded side.
     light: `${fresnel}
-      outgoingLight += uRim * pow(1. - facing, 2.2) + mix(uDeep, diffuseColor.rgb, facing) * uGlow;`,
+      outgoingLight += uRim * pow(1. - facing, 2.2) + mix(uDeep, diffuseColor.rgb, facing) * uGlow;
+      if (uGlitter > 0.) {
+        // One flake per cell, each catching the light at its own angle.
+        vec3 g = vRest * 21., cell = floor(g);
+        vec3 h = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+        float flake = 1. - smoothstep(.06, .27, distance(fract(g), .25 + h * .5));
+        float glint = pow(.5 + .5 * sin(h.x * 40. + dot(normal, vec3(17., 13., 9.))), 6.);
+        outgoingLight += vec3(1., .9, .94) * flake * step(.45, h.y) * (.2 + 1.5 * glint) * uGlitter;
+      }`,
   })
 }
 

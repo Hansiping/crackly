@@ -17,7 +17,7 @@ export interface Recipe {
   wall: Color
   inner: Color
   shell: { roughness: number; clearcoat: number; clearcoatRoughness: number; rim: Color; crack: Color; glassy: boolean; env: number }
-  core: { color: Color; deep: Color; rim: Color; roughness: number; clearcoat: number; env: number; lumps: number; glow: number }
+  core: { color: Color; deep: Color; rim: Color; roughness: number; clearcoat: number; env: number; lumps: number; glow: number; glitter?: number }
   crumb: Color
   shadow: Color
   bells?: boolean
