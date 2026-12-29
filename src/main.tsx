@@ -2,22 +2,12 @@ import React,{useRef,useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import type {Toy,Flavor,ToyEvent,MountToy} from './contract'
 import {mountToy as fallback} from './mock'
+import {createToySounds} from './toy/sound'
 import './style.css'
 const modules=import.meta.glob<{mountToy:MountToy}>('./toy/index.ts',{eager:true})
 const flavors=['strawberry','chocolate','ice'] as const
 let audio:AudioContext|undefined
-function sound(event:ToyEvent){
- if(!audio)return
- const ctx=audio, n=event==='break'?12:event==='crack'?4:1
- for(let i=0;i<n;i++){
- const len=ctx.sampleRate*.08,buf=ctx.createBuffer(1,len,ctx.sampleRate)
- const data=buf.getChannelData(0)
- for(let j=0;j<data.length;j++)data[j]=(Math.random()-.5)*Math.exp(-j/620)*.36
- const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
- filter.frequency.value=n===1?450:1800+Math.random()*5500
- src.buffer=buf;src.connect(filter).connect(ctx.destination);src.start(ctx.currentTime+i*.012)
- }
-}
+const sounds=createToySounds('strawberry')
 function App(){
  const [zh,language]=useState(false),[mute,silence]=useState(false),[idx,select]=useState(0),[broken,open]=useState(false),[stress,write]=useState('')
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
@@ -26,7 +16,7 @@ function App(){
  useEffect(()=>{
  const host=ref.current!
  function emit(e:ToyEvent){
- if(!muted.current)sound(e)
+ sounds.play(muted.current?undefined:audio,e)
  if(e==='break'){open(true);write('');setCount(c=>c+1);navigator.vibrate?.(22)}
  }
  const mount=modules['./toy/index.ts']?.mountToy??fallback
@@ -55,7 +45,7 @@ function App(){
  return ()=>{stop();toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
- function reset(i:number){ref.current?.dispatchEvent(new Event('resettoy'));toy.current?.reset(flavors[i] as Flavor);select(i);open(false)}
+ function reset(i:number){ref.current?.dispatchEvent(new Event('resettoy'));toy.current?.reset(flavors[i] as Flavor);sounds.reset(flavors[i]);select(i);open(false)}
  return <main><header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
  <button onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button></header>
  <section><small>{count} · {t('CRACKS','已捏碎')}</small><h1>{(zh?['草莓奶油','巧克力流心','冰晶果冻']:['Strawberry Milk','Choco Lava','Crystal Ice'])[idx]}</h1>
