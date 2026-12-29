@@ -199,3 +199,28 @@ test('A11 sound button reflects activation, mute, interruption and recovery',asy
     assert.deepEqual(p.errors,[])
   }finally{await p.context.close()}
 })
+
+test('A12 first gesture slides across alarm and plays the actual break once',async t=>{
+  const p=await coldPhone(browser,site.url)
+  try{
+    await p.down()
+    await p.slide(68)
+    await sleep(950)
+    await p.slide(-55)
+    await sleep(600)
+    await p.up()
+    await sleep(1200)
+    const result=await p.read(`({
+      count:localStorage.cracked,
+      locked:__qa.starts.filter(s=>s.state!=='running').length,
+      fragments:__qa.starts.filter(s=>s.kind==='noise').length,
+      peak:Math.max(0,...__qa.peaks.map(x=>x[1]))
+    })`)
+    t.diagnostic(JSON.stringify(result))
+    assert.equal(result.count,'1')
+    assert.equal(result.locked,0)
+    // Alarm break has 36 fragments plus filling. A release alone has one.
+    assert.ok(result.fragments>=36 && result.fragments<60)
+    assert.ok(result.peak>0)
+  }finally{await p.context.close()}
+})

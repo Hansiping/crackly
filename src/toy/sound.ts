@@ -165,7 +165,8 @@ export function createToySounds(flavor: Flavor): ToySounds {
   return {
     play(ctx, event) {
       if(event!=='press')stopRing()
-      const wasOpen = open
+      // A deferred break still belongs to the shell, even after the visual break.
+      const wasOpen = open && event !== 'break'
       if (event === 'break') open = true
       if (ctx && ctx.state !== 'closed') {
         const main = bus(ctx), out = ctx.createGain()

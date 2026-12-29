@@ -115,13 +115,21 @@ function App(){
  function escape(e:KeyboardEvent){if(e.key==='Escape')immerse(false)}
  window.addEventListener('keydown',escape)
  function emit(e:ToyEvent){
- // A locked context would queue everything and play it as one burst when the finger lifts.
  const live=!muted.current && audio?.state==='running'?audio:undefined
- // Retain only the current gesture phase, never a backlog. Safari may
- // authorize sound at touchend, after the press has already finished.
- pending.current=!live&&!muted.current && (e==='press'||e==='release')
-   ? {event:e,until:performance.now()+800}:null
- sounds.play(live,e)
+ // Touch authorization can arrive between pointerup and touchend. Keep one
+ // break until audio runs, even if the player holds the broken toy for a while.
+ const waitingForBreak=pending.current?.event==='break'
+ if(e==='release' && waitingForBreak){
+   pending.current!.until=performance.now()+1200
+   if(live){
+     pending.current=null
+     sounds.play(live,'break')
+   }
+ }else{
+   pending.current=live||muted.current||e==='crack'?null:
+     {event:e,until:e==='break'?Infinity:performance.now()+800}
+   sounds.play(live,e)
+ }
  if(e==='break'&&!current.current.broken){
    const next=change(current.current,{type:'break'})
    current.current=next
@@ -162,10 +170,12 @@ function App(){
  id=e.pointerId;host.setPointerCapture(id);move(e);a=x;b=y;start=performance.now();tick()
  }
  host.onpointermove=move
- host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)stop()}
- window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop)
+ host.onpointerup=e=>{if(id===e.pointerId)stop()}
+ function cancel(){stop();pending.current=null}
+ host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)cancel()}
+ window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel)
  host.addEventListener('resettoy',stop)
- return ()=>{for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
+ return ()=>{for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',cancel)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function paint(next:Cycle){

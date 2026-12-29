@@ -160,6 +160,7 @@ export async function coldPhone(browser,url,{width=390,height=844}={}){
   const box=sel=>read(`(r=>({x:r.x+r.width/2,y:r.y+r.height/2}))(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`)
   return {context,read,
     down:async(sel='.stage')=>send('touchStart',[{...await box(sel),id:0}]),
+    slide:async dx=>{const point=await box('.stage');await send('touchMove',[{...point,x:point.x+dx,id:0}])},
     up:()=>send('touchEnd',[])}
 }
 export const TOYS=['limit','alarm','heart','strawberry','chocolate','ice']
