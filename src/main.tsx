@@ -6,7 +6,7 @@ import {createToySounds} from './toy/sound'
 import {textPrint} from './print'
 import {matchWorry} from './objects/match'
 import {label} from './objects/models'
-import type {Worry} from './contract'
+import {change, destination, initial, type Cycle, type Model} from './print-cycle'
 import './style.css'
 const modules=import.meta.glob<{mountToy:MountToy}>('./toy/index.ts',{eager:true})
 const worries=['alarm','limit','heart'] as const
@@ -14,13 +14,22 @@ const flavors=['strawberry','chocolate','ice'] as const
 let audio:AudioContext|undefined
 const sounds=createToySounds('strawberry')
 function App(){
- const [zh,language]=useState(navigator.language.startsWith('zh')),[mute,silence]=useState(false),[idx,select]=useState(0),[broken,open]=useState(false),[stress,write]=useState('')
+ const [zh,language]=useState(navigator.language.startsWith('zh')),[mute,silence]=useState(false),[stress,write]=useState('')
  const [focus,immerse]=useState(false)
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
- const [object,setObject]=useState<Worry|undefined>(worries[0])
+ const [cycle,renderCycle]=useState(initial)
+ const current=useRef(initial)
+ const fade=useRef<number|undefined>(undefined)
+ const {model,ink,broken,released}=cycle
+ const object=model==='alarm'||model==='heart'||model==='limit'?model:undefined
  const match=matchWorry(stress)
- const names={limit:zh?'Codex 额度用完了':'Codex Limit',alarm:zh?'再睡五分钟':'Five More Minutes',heart:zh?'水晶爱心':'Crystal Heart'}
- const [print,stamp]=useState<HTMLCanvasElement|null>(null)
+ const target=destination(cycle,match)
+ const titles:Record<Model,string>=zh?
+   {limit:'Codex 额度用完了',alarm:'再睡五分钟',heart:'水晶爱心',strawberry:'草莓奶油',chocolate:'巧克力流心',ice:'冰晶果冻'}:
+   {limit:'Codex Limit',alarm:'Five More Minutes',heart:'Crystal Heart',strawberry:'Strawberry Milk',chocolate:'Choco Lava',ice:'Crystal Ice'}
+ const names:Record<Model,string>=zh?
+   {limit:'额度卡',alarm:'闹钟',heart:'爱心',strawberry:'草莓',chocolate:'巧克力',ice:'冰晶'}:
+   {limit:'Limit',alarm:'Alarm',heart:'Heart',strawberry:'Berry',chocolate:'Cocoa',ice:'Ice'}
  const [enabled,enable]=useState(false)
  const [editing,edit]=useState(false)
  const ref=useRef<HTMLDivElement>(null),toy=useRef<Toy|null>(null),muted=useRef(false)
@@ -31,13 +40,23 @@ function App(){
  window.addEventListener('keydown',escape)
  function emit(e:ToyEvent){
  sounds.play(muted.current?undefined:audio,e)
- if(e==='break'){open(true);write('');setCount(c=>c+1);navigator.vibrate?.(22)}
+ if(e==='break'&&!current.current.broken){
+   const next=change(current.current,{type:'break'})
+   current.current=next
+   renderCycle(next)
+   if(next.released){
+     write('')
+     // Give the lettering a moment to scatter. Reset and selection cancel this timer.
+     fade.current=window.setTimeout(()=>paint(next),420)
+   }
+   setCount(c=>c+1)
+   navigator.vibrate?.(22)
+ }
  }
  const mount=modules['./toy/index.ts']?.mountToy??fallback
  try{toy.current=mount(host,'strawberry',emit)}catch{host.replaceChildren();toy.current=fallback(host,'strawberry',emit)}
  enable(!!toy.current.setPrint)
- if(toy.current.setPrint) reset(0,worries[0])
- else setObject(undefined)
+ show(toy.current.setPrint?initial:{...initial,model:'strawberry'})
  let id=-1,frame=0,x=.5,y=.5,start=0,a=0,b=0
  function tick(){
  const force=(performance.now()-start)/900+Math.min(.25,Math.hypot(x-a,y-b))
@@ -59,28 +78,28 @@ function App(){
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)stop()}
  window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop)
  host.addEventListener('resettoy',stop)
- return ()=>{stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
+ return ()=>{clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
- function apply(image:HTMLCanvasElement|null){
-   reset(idx)
-   write('')
-   stamp(image)
-   toy.current?.setPrint?.(image)
+ function paint(next:Cycle){
+   const key=next.model
+   const base=key==='alarm'||key==='limit'?label(key):null
+   toy.current?.setPrint?.(next.ink?textPrint(next.ink,base):base)
  }
- function makeObject(key:Worry){
-   reset(idx,key)
-   write('')
- }
- function reset(i:number,key?:Worry){
+ function show(next:Cycle){
+   clearTimeout(fade.current)
    ref.current?.dispatchEvent(new Event('resettoy'))
-   if(object||key)toy.current?.setPrint?.(key&&key!=='heart'?label(key):null)
-   setObject(key)
-   if(key)stamp(null)
-   toy.current?.reset(flavors[i],key)
-   sounds.reset(key==='heart'?'ice':key?'strawberry':flavors[i],key)
-   select(i)
-   open(false)
+   current.current=next
+   renderCycle(next)
+   const key=next.model
+   const special=key==='alarm'||key==='heart'||key==='limit'
+   paint(next)
+   toy.current?.reset(special?'strawberry':key,special?key:undefined)
+   sounds.reset(key==='heart'?'ice':special?'strawberry':key,special?key:undefined)
+ }
+ function clear(){
+   write('')
+   if(ink)show(change(cycle,{type:'clear'}))
  }
  const payoff={
    limit:t('Limit crushed · ∞ Unlimited vibes','额度提示已捏碎 · ∞ 快乐不限量'),
@@ -88,10 +107,10 @@ function App(){
    heart:t('You’ll be okay ♡','一切都会好起来的 ♡')
  }
  function submit(){
-   if(!stress.trim())return
+   if(ink||!stress.trim())return
    if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
-   if(match)makeObject(match)
-   else if(stress.trim())apply(textPrint(stress.trim()))
+   show(change(cycle,{type:'submit',model:target,text:stress}))
+   write('')
  }
  useEffect(()=>{
    if(!editing)return
@@ -105,33 +124,37 @@ function App(){
    viewport?.addEventListener('resize',fit)
    return ()=>{viewport?.removeEventListener('resize',fit);root?.style.removeProperty('--visible')}
  },[editing])
- const prompt=editing
- return <main data-prompt={prompt} className={focus?'focus':''} data-look={object??flavors[idx]}>
+ const prompt=editing&&!ink
+ return <main data-prompt={prompt} className={focus?'focus':''} data-look={model}>
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
  <button aria-pressed={!mute} onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button>
  <button className="zoom" aria-label={t(focus?'Exit focus':'Focus mode',focus?'退出沉浸':'沉浸模式')} aria-pressed={focus} onClick={()=>immerse(!focus)}>
  {focus?'×':<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>}</button></header>
  <section>
  {enabled&&<form autoComplete="off" onSubmit={e=>{e.preventDefault();submit()}}>
- <input type="text" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" onFocus={()=>edit(true)} onBlur={()=>edit(false)} aria-label={t("Worry","烦恼")} maxLength={32} value={stress} onChange={e=>{write(e.target.value)}} placeholder={t('Out of tokens? Heartbreak?','写下烦恼，试试「失恋」')}/>
- <button disabled={!stress.trim()}>{match?t('Make toy','生成玩具'):t('Print','印上去')}</button>
+ <input type="text" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" readOnly={!!ink}
+   onFocus={()=>edit(!ink)} onBlur={()=>edit(false)} aria-label={t("Worry","烦恼")} maxLength={32} value={ink||stress}
+   onChange={e=>write(e.target.value)} placeholder={t('Write a worry…','写下想捏碎的烦恼…')}/>
+ {(ink||stress)&&<button className="clear" type="button" onClick={clear} aria-label={t('Clear worry','清除烦恼')}>×</button>}
+ {!ink&&<button type="submit" disabled={!stress.trim()}>{!stress.trim()?t('Print','印上去'):target==='limit'?t('Make limit card','生成额度卡'):t('Print on '+names[target],'印在'+names[target]+'上')}</button>}
  </form>}
 
   <small>{count} · {t('CRACKS','已捏碎')}</small>
- <h1>{prompt?t('What’s on your mind?','想捏碎什么烦恼？'):object?names[object]:(zh?['草莓奶油','巧克力流心','冰晶果冻']:['Strawberry Milk','Choco Lava','Crystal Ice'])[idx]}</h1>
- {prompt&&<div className="hint">{match!=="limit"&&<img alt="" src={'/toys/'+(match==='heart'?'heart':'alarm')+'.webp'}/> }<p>{match?names[match]:t('Try “Monday” to make an alarm clock','输入「不想早起」，生成闹钟')}</p></div>}
- <article><div ref={ref} className="stage"/>{!prompt&&<strong>{stress}</strong>}
-
+ <h1>{prompt?t('What’s on your mind?','想捏碎什么烦恼？'):titles[model]}</h1>
+ {prompt&&<div className="hint">{target!=='limit'&&<img alt="" src={'/toys/'+target+'.webp'}/>}
+ <p>{target==='limit'?t('The limit card has a fixed message.','额度卡使用固定提示，不印自定义文字'):t('Print on '+names[target]+' · Clears when crushed','将印在'+names[target]+'上 · 捏碎后消失')}</p></div>}
+ <article><div ref={ref} className="stage"/>
  {!prompt&&broken&&object==='limit'&&<span className="reward">∞</span>}</article>
- <div className="actions"><p aria-live="polite">{broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
- <button onClick={()=>{write('');reset(idx,object)}}>↻ {t('Reset','复原')}</button></div>
+ <div className="actions"><p aria-live="polite">{released?t('Worry crushed. Take a breath ♡','烦恼已捏碎，辛苦啦 ♡'):
+ broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):
+ ink?t('Printed on '+names[model]+' · Hold to crush','已印在'+names[model]+'上 · 长按捏碎'):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
+ <button onClick={()=>show(change(cycle,{type:'reset'}))}>↻ {released?t('Again','再捏一次'):t('Reset','复原')}</button></div>
  <nav aria-label={t("Toys","玩具")}>
- {enabled&&worries.map((key,i)=><button key={key} aria-pressed={object===key} onClick={()=>makeObject(key)}>
- <img alt="" src={'/toys/'+key+'.webp'}/>{(zh?['闹钟','额度','爱心']:['Alarm','Limit','Heart'])[i]}</button>)}
- {flavors.map((f,i)=><button key={f} aria-pressed={!object&&i===idx} onClick={()=>{write('');reset(i)}}><img alt="" src={'/toys/'+f+'.webp'}/>{(zh?['草莓','巧克力','冰晶']:['Berry','Cocoa','Ice'])[i]}</button>)}
+ {[...(enabled?worries:[]),...flavors].map(key=><button key={key} disabled={!!ink&&key==='limit'} aria-pressed={model===key} onClick={()=>show(change(cycle,{type:'select',model:key}))}>
+ <img alt="" src={'/toys/'+key+'.webp'}/>{names[key]}</button>)}
  </nav>
  {enabled?<div className="prints">
- {print&&<button onClick={()=>apply(null)}>{t('Remove print','移除图案')}</button>}
+ {!prompt&&ink&&<p role="status">{t('Switch toys or reset to keep the text. Crush or × to clear. Limit card excluded.','换款、复原都保留文字，捏碎或点 × 清除。额度卡除外。')}</p>}
  {!prompt&&object==='limit'&&<p role="status">{t('Toy only · No effect on your actual usage limit','仅供解压，不影响真实额度')}</p>}
  </div>:<p>{t('Enable WebGL 2 for 3D toys','开启 WebGL 2 体验 3D 玩具')}</p>}
  </section></main>

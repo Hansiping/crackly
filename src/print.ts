@@ -4,7 +4,7 @@ function blank() {
   return c.getContext('2d')!
 }
 
-export function textPrint(text: string) {
+export function textPrint(text: string, base:HTMLCanvasElement|null=null) {
   const ctx = blank()
   const icon = [
     [/加班|工作|老板|work|boss/i,'💼'], [/考试|作业|exam|homework/i,'📚'],
@@ -29,6 +29,13 @@ export function textPrint(text: string) {
     const y=340+(i-(rows-1)/2)*58
     ctx.strokeText(line,256,y,412)
     ctx.fillText(line,256,y,412)
+  }
+  if(base){
+    // Preserve the clock hands and bezel under the worry.
+    const dial=base.getContext('2d')!
+    dial.setTransform(1,0,0,1,0,0)
+    dial.drawImage(ctx.canvas,152,154,720,720)
+    return base
   }
   return ctx.canvas
 }

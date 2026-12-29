@@ -49,3 +49,8 @@ form input:focus-visible{outline:none}
 .hint{display:grid;place-items:center;gap:4px;margin-top:10px;font-size:14px;font-weight:600}
 .hint img{width:clamp(0px,calc(var(--visible, 100svh) - 308px),118px)}
 .hint p{margin:0}
+form button.clear{background:transparent;color:var(--ink);font-size:24px;width:44px;padding:0}
+form button[type=submit]{white-space:nowrap;padding-inline:10px}
+nav button:disabled{opacity:.4;cursor:default}
+.actions button{white-space:nowrap}
+.prints p{line-height:1.6;margin:6px}
