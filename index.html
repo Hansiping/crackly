@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crackly · 手感测试</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse,#fff9f1,#ffdfeb);color:#70213e;font:16px system-ui;text-align:center;display:grid;place-content:center;min-height:100svh}h1{font:bold italic 44px Georgia;margin:0}small{letter-spacing:3px}button{font:inherit;color:inherit;background:#fff9;border:none;border-radius:32px;padding:12px 24px;cursor:pointer}#berry{position:relative;touch-action:none;user-select:none;width:min(65vw,34vh);aspect-ratio:1;margin:12vh auto 6vh;display:block;background:radial-gradient(ellipse at 30% 20%,#ffdacc,#ff738d 45%,#cc274d 82%);box-shadow:inset -6px -12px 20px #9b143744,0 30px 40px -15px #b7215566;border-radius:48% 48% 74% 74% / 46% 46% 95% 95%;transition:transform .09s}#berry:before{content:'';position:absolute;inset:-16% 14% 77%;background:linear-gradient(145deg,#cbe885,#46812e);clip-path:polygon(50% 40%,80% 0,68% 46%,100% 66%,65% 68%,54% 100%,41% 66%,0 84%,29% 45%,18% 4%)}i{position:absolute;width:3%;height:5%;background:#ffe4a6;border-radius:90%;box-shadow:0 -2px 3px #ad2343}#berry.crack:after{content:'';position:absolute;inset:20% 25% 10%;background:#fff8e6;clip-path:polygon(40% 0,67% 35%,47% 40%,68% 66%,40% 100%,60% 66%,39% 38%,57% 32%)}#berry.open:after{inset:15%;clip-path:none;border-radius:50%;box-shadow:inset 5px 10px 20px #efb799}
+</style>
+<h1>Crackly</h1><small>STRAWBERRY MILK</small>
+<button aria-label="按住草莓" id="berry"></button><p id="hint">按住草莓，捏碎脆皮</p><button id="reset">↻ 复原 · 已捏碎 0 次</button>
+<script>
+const b=document.querySelector('#berry'),h=document.querySelector('#hint'),r=document.querySelector('#reset')
+let count=0,frame=0,active=null
+for(let [y,n] of [[27,4],[44,5],[61,4],[77,2]])for(let j=0;j<n;j++){let e=document.createElement('i');e.style.cssText='top:'+y+'%;left:'+(48+(j-(n-1)/2)*17)+'%';b.append(e)}
+function stop(){cancelAnimationFrame(frame);active=null;b.style.transform=''}
+b.onpointerdown=e=>{
+ if(active!==null)return
+ active=e.pointerId;b.setPointerCapture(active)
+ let start=performance.now()
+ function tick(){
+ let p=Math.min(1,(performance.now()-start)/900)
+ b.style.transform='scale('+(1+p*.18)+','+(1-p*.32)+')'
+ if(p>=.45)b.classList.add('crack')
+ if(p>=.85&&!b.classList.contains('open')){b.classList.add('open');h.textContent='再揉揉奶油，或点复原';r.textContent='↻ 复原 · 已捏碎 '+(++count)+' 次'}
+ if(p<1)frame=requestAnimationFrame(tick)
+ }tick()
+}
+b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{if(e.pointerId===active)stop()}
+window.onblur=stop
+r.onclick=()=>{stop();b.className='';h.textContent='按住草莓，捏碎脆皮'}
+</script></html>
