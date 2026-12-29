@@ -136,7 +136,7 @@ export const alarm:Design={
     const y=up*c-out*s,z=up*s+out*c,flat=Math.hypot(x,y)
     const a=Math.atan2(flat,z),k=lathe(a,1)/(flat||1),depth=lathe(a,2)
     const Y=y*k
-    p.set(x*k,Y*c+depth*s+DROP,depth*c-Y*s)
+    p.x=x*k;p.y=Y*c+depth*s+DROP;p.z=depth*c-Y*s
   },
   draw:drawClock
 }

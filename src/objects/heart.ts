@@ -5,7 +5,7 @@ import type {Design} from './models'
  * the middle every slice relaxes into an oval, so the cleft fades out instead of running down
  * the front as a crease. Everything is evaluated once per vertex while building: no shader cost.
  */
-const HALF:Design['half']=[1,.93,.6]
+const HALF:Design['half']=[1,.87,.6]
 const STEPS=720
 
 /** Outline radius by angle, measured from the top. Only half is stored, so both lobes match. */
@@ -59,7 +59,7 @@ export const heart:Design={
   half:HALF,power:2,color:'#ffc4da',edge:'#ff6ea3',filling:'#ff4f8b',
   shape(p){
     const x=p.x/HALF[0],y=p.y/HALF[1],z=p.z/HALF[2],q=body(x,y,z)
-    p.set(q[0],q[1],q[2])
+    p.x=q[0];p.y=q[1];p.z=q[2]
   },
   draw(){}
 }
