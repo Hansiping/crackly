@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crackly · 3D 玩具预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at center,#fffaf1,#ffe3eb);color:#582539;font:15px system-ui;display:grid;justify-items:center;align-content:start;gap:12px;padding:12px 16px 32px}
+#stage{width:min(100%,56svh);aspect-ratio:1;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;max-width:420px}
+button{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#fff9;color:inherit;font:600 14px system-ui;cursor:pointer}
+button[aria-pressed=true]{background:#a82650;color:#fff}
+label{display:flex;gap:12px;align-items:center;width:100%;max-width:420px}input{flex:1;height:44px;accent-color:#bd2854}
+#meter{font:12px ui-monospace,monospace;min-height:1.4em}
+#log{list-style:none;margin:0;padding:12px;width:100%;max-width:420px;height:150px;overflow:auto;background:#fff9;border-radius:16px;font:12px/1.7 ui-monospace,monospace}
+.ok{color:#287a3c}.bad{color:#c01030;font-weight:700}
+</style>
+<div id="stage"></div>
+<div id="meter"></div>
+<label>力度 <input id="force" type="range" min="0" max="1" step="0.01" value="0"></label>
+<div class="row"><button data-flavor="strawberry">草莓</button><button data-flavor="chocolate">巧克力</button><button data-flavor="ice">冰晶</button></div>
+<div class="row"><button id="release">释放</button><button id="reset">复原</button><button id="test">自检</button></div>
+<ul id="log"></ul>
+<script type="module" src="/src/toy/preview.ts"></script>
+</html>
