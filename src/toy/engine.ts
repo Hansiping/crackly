@@ -142,6 +142,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     clearState()
     yaw = r.yaw
     stage.rotation.y = yaw
+    simulate(0) // Upload the intact pose now, or the first frame after a reset shows the old one.
     pop = 1
   }
 

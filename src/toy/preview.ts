@@ -59,6 +59,10 @@ function selfTest() {
   got = run(sequence); out.push(check('after reset', got === want, got))
   t.reset('strawberry'); got = run([1, 0]); out.push(check('skipped thresholds', got === 'press,crack,break,release', got))
   t.reset('strawberry'); got = run([0.44, 0]); out.push(check('light press', got === 'press,release', got))
+  let calls = 0
+  const nested: Toy = mountToy(box, 'strawberry', e => { calls++; if (e === 'break') nested.reset('strawberry') })
+  nested.squeeze(0.5, 0.5, 1); nested.squeeze(0.5, 0.5, 0); nested.dispose()
+  out.push(check('reset inside callback', calls === 3, `${calls} events`))
   t.dispose(); t.dispose(); t.squeeze(0.5, 0.5, 1)
   out.push(check('dispose', box.childElementCount === 0, `${box.childElementCount} nodes left`))
   let failed = 0
