@@ -1,6 +1,6 @@
 import {
   Color, DataTexture, DoubleSide, FloatType, FrontSide, MeshDepthMaterial, MeshPhysicalMaterial, NearestFilter, RGBADepthPacking, RGBAFormat, Vector2, Vector3, Vector4,
-  type Material, type WebGLProgramParametersWithUniforms,
+  type CanvasTexture, type Material, type WebGLProgramParametersWithUniforms,
 } from 'three'
 import type { Recipe } from './shapes'
 
@@ -9,6 +9,8 @@ export const DENTS = 4
 /** Uniforms shared by every deforming material, so one write per frame moves the whole toy. */
 export function softUniforms() {
   return {
+    uPrint: { value: null as CanvasTexture | null },
+    uPrinted: { value: false },
     uDent: { value: Array.from({ length: DENTS }, () => new Vector4()) },
     uPush: { value: Array.from({ length: DENTS }, () => new Vector3(0, 0, -1)) },
     uSquash: { value: 0 },
@@ -55,12 +57,17 @@ void soften(inout vec3 p, inout vec3 n, float amount){
 }`
 
 const shellVertex = /* glsl */ `
+varying vec3 vStamp;
+uniform vec2 uAxis;
 attribute vec4 aTag;
 uniform highp sampler2D uShards;
 varying vec4 vTag;
 varying float vCrack;
 vec3 spin(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void place(inout vec3 p, inout vec3 n){
+  // Project in the undeformed shell frame so each shard carries its own ink.
+  float z = dot(p.xz, vec2(-uAxis.y, uAxis.x));
+  vStamp = vec3(dot(p.xz, uAxis), p.y * .972 - z * .235, z);
   int row = int(aTag.x + .5);
   vec4 a = texelFetch(uShards, ivec2(0, row), 0);
   vec4 q = texelFetch(uShards, ivec2(1, row), 0);
@@ -143,10 +150,18 @@ export function shellSkin(recipe: Recipe, shared: Soft, shards: DataTexture): Sk
   })
   return pair(material, {
     key: 'shell' + (s.glassy ? '-glass' : ''), vertex: shellVertex,
-    uniforms: { ...shared, uShards: { value: shards }, uRim: { value: s.rim }, uCrackTint: { value: s.crack } },
-    head: 'varying vec4 vTag; varying float vCrack; uniform vec3 uRim, uCrackTint;',
+    uniforms: { ...shared, uAxis: { value: new Vector2(Math.cos(recipe.yaw), Math.sin(recipe.yaw)) }, uShards: { value: shards }, uRim: { value: s.rim }, uCrackTint: { value: s.crack } },
+    head: 'uniform sampler2D uPrint; uniform bool uPrinted; varying vec3 vStamp; varying vec4 vTag; varying float vCrack; uniform vec3 uRim, uCrackTint;',
     color: `${s.glassy ? '\n      // Break faces only exist once the ice has cracked.\n      if (vTag.w > .5 && vCrack < .03) discard;' : ''}
       float glaze = step(vTag.w, .5);
+      float ink = 0.;
+      if (uPrinted) {
+        vec2 uvStamp = vStamp.xy / 1.36 + .5;
+        vec4 stamp = texture2D(uPrint, uvStamp);
+        ink = stamp.a * glaze * smoothstep(.05, .32, vStamp.z)
+          * (1. - smoothstep(.47, .5, max(abs(uvStamp.x-.5), abs(uvStamp.y-.5))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, stamp.rgb, ink);
+      }
       // Bruised lip along the fracture, and hairlines that never fully open.
       float lip = glaze * vCrack * (1. - smoothstep(.0, .022, vTag.y));
       float px = fwidth(vTag.z);
@@ -156,7 +171,7 @@ export function shellSkin(recipe: Recipe, shared: Soft, shards: DataTexture): Sk
       outgoingLight += uRim * fres;
       ${s.glassy ? `
       float body = mix(.2, .88, pow(1. - facing, 1.7));
-      body = max(body, max(lip * .8, hair));
+      body = max(body, ink); body = max(body, max(lip * .8, hair));
       if (vTag.w > .5) body = .62;
       diffuseColor.a = saturate(body + dot(totalSpecular + clearcoatSpecularDirect, vec3(.3)));` : ''}`,
   })

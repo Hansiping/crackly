@@ -110,25 +110,26 @@ const voices: Record<Flavor, Voice> = {
   chocolate: {
     press(b, t, open) {
       if (open) return squelch(b, t, 950 * vary(0.12), 330, 0.36, 0.85, 9, 8)
-      snap(b, t, 620, 1, 0.03, 0.42)
-      tone(b, t, 310, 170, 0.09, 0.32)
+      // Finger on a brittle bar. Keep pitched sweeps out of the shell attack.
+      snap(b, t, 680, 0.75, 0.027, 0.25)
+      snap(b, t + 0.007, 2200, 0.8, 0.014, 0.09)
     },
     crack(b, t) {
-      for (const [d, g] of [[0, 1], [0.055, 0.6], [0.13, 0.8]]) {
-        const at = t + d * vary(0.2)
-        snap(b, at, 1150 * vary(0.2), 1.3, 0.035, 0.85 * g)
-        tone(b, at, 490 * vary(0.12), 220, 0.05, 0.36 * g)
-      }
+      snap(b, t, 1650 * vary(0.12), 0.85, 0.029, 0.84)
+      snap(b, t + 0.004, 3400, 1, 0.018, 0.35)
+      snap(b, t + 0.038 * vary(0.3), 970, 1, 0.021, 0.42)
     },
     break(b, t) {
-      tone(b, t, 330, 100, 0.17, 0.75)
-      snap(b, t, 900, 0.6, 0.085, 1)
-      for (let i = 0; i < 10; i++) { const at = t + 0.03 + i * 0.03 * vary(0.5); snap(b, at, 650 + Math.random() * 1100, 1.5, 0.03 + Math.random() * 0.025, 0.75 * (1 - i / 16)); if (i % 3 === 0) tone(b, at, 430 * vary(0.2), 220, 0.04, 0.22) }
-      squelch(b, t + 0.08, 1000, 320, 0.5, 0.7, 8, 8)
-      for (let i = 0; i < 6; i++) { const at = t + 0.45 + Math.random() * 0.4; snap(b, at, 750 + Math.random() * 500, 3, 0.03, 0.3); tone(b, at, 380 * vary(0.2), 250, 0.035, 0.09) }
+      snap(b, t, 760, 0.7, 0.066, 1.1)
+      snap(b, t + 0.002, 2400, 0.8, 0.034, 0.9)
+      for (let i = 0; i < 9; i++) {
+        const at = t + 0.014 + i * i * 0.003 * vary(0.2)
+        snap(b, at, 1100 + Math.random() * 2400, 1.1, 0.025, 0.54 * (1 - i / 10))
+      }
     },
     release(b, t, open) {
-      if (open) { squelch(b, t, 330, 950, 0.28, 0.7, 12, 9); tone(b, t + 0.23, 270, 590, 0.06, 0.3) } else tone(b, t, 220, 300, 0.07, 0.24)
+      if (open) squelch(b, t, 370, 640, 0.16, 0.29, 6, 5)
+      else snap(b, t, 820, 0.8, 0.022, 0.16)
     },
   },
   // Clear ice: bright, ringing, splintering. The jelly inside answers with a springy wobble.

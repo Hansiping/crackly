@@ -1,5 +1,5 @@
 import {
-  Group, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
+  CanvasTexture, SRGBColorSpace, Group, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
   type DataTexture,
 } from 'three'
 import type { Flavor, Toy, ToyEvent } from '../contract'
@@ -445,6 +445,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     canvas.removeEventListener('webglcontextrestored', onRestored)
     document.removeEventListener('visibilitychange', onVisible)
     for (const m of cache.values()) { m.body.dispose(); m.tex.dispose(); for (const s of m.skins) { s.surface.dispose(); s.depth.dispose() } }
+    soft.uPrint.value?.dispose()
     cache.clear()
     crumbs.dispose(); drops.dispose(); lights.dispose(); ground.dispose(); studio.dispose()
     renderer.dispose()
@@ -456,6 +457,15 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     squeeze,
     reset(flavor) { if (disposed) return; use(flavor); render(); wake() },
     dispose,
+    setPrint(image) {
+      if (disposed) return
+      soft.uPrint.value?.dispose()
+      const texture = image ? new CanvasTexture(image) : null
+      if (texture) texture.colorSpace = SRGBColorSpace
+      soft.uPrint.value = texture
+      soft.uPrinted.value = !!texture
+      wake()
+    },
     advance, render,
     stats: () => ({
       fps: Math.round(1000 / cost), ratio: renderer.getPixelRatio(), triangles: renderer.info.render.triangles, calls: renderer.info.render.calls,
