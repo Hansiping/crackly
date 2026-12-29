@@ -194,3 +194,10 @@ export function createToySounds(flavor: Flavor): ToySounds {
     reset(next,key) { stopRing(); worry=key; flavor = next; open = false },
   }
 }
+
+// A short, independent sound check. Never changes the toy's shell or ring state.
+export function confirmSound(ctx:AudioContext){
+  const main=bus(ctx), at=ctx.currentTime+.01
+  snap(main,at,1550,1,.07,.65)
+  snap(main,at+.07,2300,1,.09,.52)
+}

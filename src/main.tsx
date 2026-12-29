@@ -2,7 +2,7 @@ import React,{useRef,useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import type {Toy,ToyEvent,MountToy} from './contract'
 import {mountToy as fallback} from './mock'
-import {createToySounds} from './toy/sound'
+import {createToySounds,confirmSound} from './toy/sound'
 import {textPrint} from './print'
 import {matchWorry} from './objects/match'
 import {label} from './objects/models'
@@ -13,6 +13,11 @@ const modules=import.meta.glob<{mountToy:MountToy}>('./toy/index.ts',{eager:true
 const worries=['alarm','limit','heart'] as const
 const flavors=['strawberry','chocolate','ice'] as const
 let audio:AudioContext|undefined
+// iOS can route Web Audio as ambient sound, silenced by the ringer switch.
+const session=(navigator as Navigator & {audioSession?:{type:string}}).audioSession
+function route(type:'playback'|'auto'){
+ try{if(session && session.type!==type)session.type=type}catch{/* Optional Safari API */}
+}
 const sounds=createToySounds('strawberry')
 const labels=new Map<Worry,HTMLCanvasElement>()
 /** Always a copy: textPrint() draws on the canvas it is given, so a shared one would keep old worries. */
@@ -45,7 +50,7 @@ function App(){
  const [zh,language]=useState(navigator.language.startsWith('zh')),[mute,silence]=useState(false),[stress,write]=useState('')
  const [focus,immerse]=useState(false),[fresh,offer]=useState<ServiceWorker|null>(null)
  useEffect(()=>watchUpdates(offer),[])
- const [locked,setLocked]=useState(navigator.maxTouchPoints>0 && !!window.AudioContext)
+ const [locked,setLocked]=useState(true)
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
  const [cycle,renderCycle]=useState(initial)
  const current=useRef(initial)
@@ -64,6 +69,42 @@ function App(){
  const [editing,edit]=useState(false)
  const ref=useRef<HTMLDivElement>(null),toy=useRef<Toy|null>(null),muted=useRef(false)
  const t=(en:string,cn:string)=>zh?cn:en
+ function closeAudio(){
+   const ctx=audio
+   audio=undefined
+   if(ctx){ctx.onstatechange=null;void ctx.close().catch(()=>{})}
+   route('auto')
+ }
+ function unlock(check=false){
+   if(muted.current||!window.AudioContext)return
+   try{
+     route('playback')
+     if(!audio||audio.state==='closed')audio=new AudioContext()
+     const ctx=audio
+     function sync(){if(ctx===audio)setLocked(ctx.state!=='running')}
+     ctx.onstatechange=sync
+     function ready(){
+       sync()
+       if(check && audio===ctx && ctx.state==='running')confirmSound(ctx)
+     }
+     if(ctx.state==='running')ready()
+     else void ctx.resume().then(ready).catch(sync)
+   }catch{setLocked(true)}
+ }
+ function toggleSound(){
+   if(!muted.current && audio?.state==='running'){
+     muted.current=true
+     silence(true)
+     setLocked(true)
+     closeAudio()
+   }else{
+     // A context interrupted by a call or a tab change can stick on iOS.
+     if(audio)closeAudio()
+     muted.current=false
+     silence(false)
+     unlock(true)
+   }
+ }
  useEffect(()=>{
  const host=ref.current!
  function escape(e:KeyboardEvent){if(e.key==='Escape')immerse(false)}
@@ -84,15 +125,11 @@ function App(){
    navigator.vibrate?.(22)
  }
  }
- // Touch only unlocks audio when the finger lifts, so use every tap on the page.
- function unlock(){
-   if(muted.current||!window.AudioContext)return
-   audio??=new AudioContext()
-   const ctx=audio
-   if(ctx.state==='running')setLocked(false)
-   else void ctx.resume().then(()=>{if(ctx===audio&&ctx.state==='running')setLocked(false)}).catch(()=>{})
+ function gesture(event:Event){
+   if(event.target instanceof Element && event.target.closest('.sound'))return
+   unlock()
  }
- for(const type of ['pointerup','click','keydown'])window.addEventListener(type,unlock,true)
+ for(const type of ['touchend','pointerup','click','keydown'])window.addEventListener(type,gesture,true)
  const mount=modules['./toy/index.ts']?.mountToy??fallback
  try{toy.current=mount(host,'strawberry',emit,worries[0])}catch{host.replaceChildren();toy.current=fallback(host,'strawberry',emit)}
  enable(!!toy.current.setPrint)
@@ -118,7 +155,7 @@ function App(){
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)stop()}
  window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop)
  host.addEventListener('resettoy',stop)
- return ()=>{for(const type of ['pointerup','click','keydown'])window.removeEventListener(type,unlock,true);clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
+ return ()=>{for(const type of ['touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function paint(next:Cycle){
@@ -168,8 +205,8 @@ function App(){
  return <main data-prompt={prompt} className={focus?'focus':''} data-look={model}>
  {fresh&&<button className="update" onClick={()=>fresh.postMessage('activate')}>{t('New version · tap to refresh','有新版本，点此刷新')}</button>}
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
- <button aria-pressed={!mute} onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}
- else if(window.AudioContext){audio=new AudioContext();void audio.resume().then(()=>setLocked(false)).catch(()=>setLocked(true))}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button>
+ <button className="sound" aria-pressed={!mute&&!locked} onClick={toggleSound} disabled={!window.AudioContext}>
+ {!window.AudioContext?t('No audio','不支持音频'):mute?t('Muted','静音'):locked?t('Enable','点此开声'):t('Sound on','声音开')}</button>
  <button className="zoom" aria-label={t(focus?'Exit focus':'Focus mode',focus?'退出沉浸':'沉浸模式')} aria-pressed={focus} onClick={()=>immerse(!focus)}>
  {focus?'×':<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>}</button></header>
  <section>
