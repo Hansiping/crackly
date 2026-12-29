@@ -2,6 +2,7 @@ import {
   CanvasTexture, SRGBColorSpace, Group, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
   type DataTexture,
 } from 'three'
+import {unpack,type Result} from './transfer'
 import {objectRecipe} from '../objects/models'
 import type { Worry, Flavor, Toy, ToyEvent } from '../contract'
 import { buildBody, type Body } from './build'
@@ -90,8 +91,8 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   let active = 0
   const ray = new Raycaster(), ndc = new Vector2(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion()
 
-  function make(flavor: Flavor, worry?: Worry): Model {
-    const recipe = worry ? objectRecipe(worry) : recipes[flavor](), body = buildBody(recipe, detail, cells), tex = shardTexture(cells)
+  function make(flavor: Flavor, worry?: Worry, prepared?:Body): Model {
+    const recipe = worry ? objectRecipe(worry) : recipes[flavor](), body = prepared ?? buildBody(recipe, detail, cells), tex = shardTexture(cells)
     const group = new Group(), skins: Skin[] = []
     const add = (geometry: Body['core'], skin: Skin, order: number) => {
       const mesh = new Mesh(geometry, skin.surface)
@@ -195,6 +196,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   }
 
   function squeeze(x: number, y: number, p: number) {
+    lastInput=performance.now()
     if (disposed) return
     x = Number.isFinite(x) ? MathUtils.clamp(x, 0, 1) : 0.5
     y = Number.isFinite(y) ? MathUtils.clamp(y, 0, 1) : 0.5
@@ -370,6 +372,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
 
   // ---- clock and adaptive quality ----------------------------------------
   let raf = 0, last = 0, tier = 0, cost = 16, frames = 0, onScreen = true, lost = false, quiet = 0, warm = 0
+  let lastInput=-Infinity
   function wake() {
     quiet = 0
     if (options.manual || raf || disposed || lost || !onScreen || document.hidden) return
@@ -424,6 +427,51 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   const onRestored = () => { lost = false; studio.dispose(); studio = bakeStudio(renderer); scene.environment = studio.texture; wake() }
   const onVisible = () => { if (!document.hidden) wake() }
 
+  // Simulation time is capped on slow devices. Use wall time for idle work.
+  let worker: Worker | undefined, fallback = false
+  if (!options.manual) {
+    const order: (Flavor | Worry)[] = ['limit','heart','alarm','strawberry','chocolate','ice']
+    function install(key:Flavor|Worry, data?:Result['data']){
+      if(disposed || cache.has(key))return // A tap can win the race.
+      const body=data && unpack(data)
+      const object=key==='limit'||key==='heart'||key==='alarm'
+      cache.set(key,object?make('strawberry',key,body):make(key,undefined,body))
+    }
+    function failed(){
+      worker?.terminate()
+      worker=undefined
+      fallback=true
+      if(!disposed)warm=window.setTimeout(prepare,900)
+    }
+    function prepare(){
+      if(disposed)return
+      const key=order.find(k=>k!==(options.worry??first)&&!cache.has(k))
+      if(!key){worker?.terminate();worker=undefined;return}
+      if(document.hidden||!onScreen||down||lost||performance.now()-lastInput<800){
+        warm=window.setTimeout(prepare,400)
+        return
+      }
+      if(fallback){
+        install(key)
+        warm=window.setTimeout(prepare,900)
+        return
+      }
+      try{
+        if(!worker){
+          worker=new Worker(new URL('./prebuild.worker.ts',import.meta.url),{type:'module'})
+          worker.onerror=worker.onmessageerror=failed
+          worker.onmessage=({data:{key,data}}:MessageEvent<Result>)=>{
+            if(disposed)return
+            install(key,data)
+            warm=window.setTimeout(prepare,80)
+          }
+        }
+        worker.postMessage({key,detail,cells})
+      }catch{failed()}
+    }
+    prepare()
+  }
+
   try {
     use(first, options.worry)
     resize()
@@ -438,22 +486,11 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   canvas.addEventListener('webglcontextrestored', onRestored)
   document.addEventListener('visibilitychange', onVisible)
   wake()
-  // Prepare the other toys while nobody is touching, so switching feels instant.
-  if (!options.manual) {
-    const prepare = () => {
-      if (disposed) return
-      const next = (Object.keys(recipes) as Flavor[]).find(f => !cache.has(f))
-      if (!next) return
-      if (!down && quiet > 0.8 && !lost) { cache.set(next, make(next)); last = 0 }
-      warm = window.setTimeout(prepare, 900)
-    }
-    warm = window.setTimeout(prepare, 1800)
-  }
-
   function dispose() {
     if (disposed) return
     disposed = true
     cancelAnimationFrame(raf); clearTimeout(warm)
+    worker?.terminate()
     sizes.disconnect(); seen.disconnect()
     canvas.removeEventListener('webglcontextlost', onLost)
     canvas.removeEventListener('webglcontextrestored', onRestored)
@@ -469,7 +506,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
 
   return {
     squeeze,
-    reset(flavor,worry) { if (disposed) return; use(flavor,worry); render(); wake() },
+    reset(flavor,worry) { if (disposed) return; lastInput=performance.now(); use(flavor,worry); if(options.manual) render(); else wake() },
     dispose,
     setPrint(image) {
       if (disposed) return
