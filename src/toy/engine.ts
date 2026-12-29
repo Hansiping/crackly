@@ -2,7 +2,8 @@ import {
   CanvasTexture, SRGBColorSpace, Group, MathUtils, Mesh, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
   type DataTexture,
 } from 'three'
-import type { Flavor, Toy, ToyEvent } from '../contract'
+import {objectRecipe} from '../objects/models'
+import type { Worry, Flavor, Toy, ToyEvent } from '../contract'
 import { buildBody, type Body } from './build'
 import { Debris } from './debris'
 import { coreSkin, crownSkin, DENTS, shardTexture, shellSkin, softUniforms, type Skin } from './materials'
@@ -78,7 +79,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
 
   // ---- state -------------------------------------------------------------
   let model!: Model
-  const cache = new Map<Flavor, Model>()
+  const cache = new Map<Flavor | Worry, Model>()
   let pressure = 0, down = false, cracked = false, broken = false, disposed = false
   let reach = 0, ooze = 0, open = 0, squash = 0, squashV = 0, clock = 0, yaw = 0, sinceBreak = 9, pop = 0
   const lean = new Vector2(), leanV = new Vector2()
@@ -87,8 +88,8 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   let active = 0
   const ray = new Raycaster(), ndc = new Vector2(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion()
 
-  function make(flavor: Flavor): Model {
-    const recipe = recipes[flavor](), body = buildBody(recipe, detail, cells), tex = shardTexture(cells)
+  function make(flavor: Flavor, worry?: Worry): Model {
+    const recipe = worry ? objectRecipe(worry) : recipes[flavor](), body = buildBody(recipe, detail, cells), tex = shardTexture(cells)
     const group = new Group(), skins: Skin[] = []
     const add = (geometry: Body['core'], skin: Skin, order: number) => {
       const mesh = new Mesh(geometry, skin.surface)
@@ -129,10 +130,11 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
     crumbs.clear(); drops.clear()
   }
 
-  function use(flavor: Flavor) {
+  function use(flavor: Flavor, worry?: Worry) {
+    const key=worry ?? flavor
     if (model) model.group.visible = false
-    let next = cache.get(flavor)
-    if (!next) cache.set(flavor, (next = make(flavor)))
+    let next = cache.get(key)
+    if (!next) cache.set(key, (next = make(flavor,worry)))
     model = next
     model.group.visible = true
     const r = model.recipe
@@ -455,7 +457,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
 
   return {
     squeeze,
-    reset(flavor) { if (disposed) return; use(flavor); render(); wake() },
+    reset(flavor,worry) { if (disposed) return; use(flavor,worry); render(); wake() },
     dispose,
     setPrint(image) {
       if (disposed) return
