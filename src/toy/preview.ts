@@ -1,6 +1,7 @@
 import type { Flavor, Toy, ToyEvent } from '../contract'
 import { mountToy } from './index'
 import { createToy, type Engine } from './engine'
+import { createToySounds } from './sound'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const host = $('stage'), slider = $<HTMLInputElement>('force'), log = $('log'), meter = $('meter')
@@ -8,7 +9,11 @@ const params = new URLSearchParams(location.search)
 let flavor = (params.get('flavor') ?? 'strawberry') as Flavor
 let x = 0.5, y = 0.52
 const counts: Record<ToyEvent, number> = { press: 0, crack: 0, break: 0, release: 0 }
+const sounds = createToySounds(flavor)
+let audio: AudioContext | undefined
+addEventListener('pointerdown', () => { audio ??= new AudioContext(); void audio.resume() }, true)
 function emit(e: ToyEvent) {
+  sounds.play(audio, e)
   counts[e]++
   const row = document.createElement('li')
   row.textContent = `${new Date().toLocaleTimeString()}  ${e}  ×${counts[e]}`
@@ -27,9 +32,9 @@ try {
 const force = (p: number) => { slider.value = String(p); toy.squeeze(x, y, p) }
 slider.oninput = () => force(Number(slider.value))
 $('release').onclick = () => force(0)
-$('reset').onclick = () => { slider.value = '0'; toy.reset(flavor) }
+$('reset').onclick = () => { slider.value = '0'; toy.reset(flavor); sounds.reset(flavor) }
 document.querySelectorAll<HTMLButtonElement>('[data-flavor]').forEach(b => {
-  b.onclick = () => { flavor = b.dataset.flavor as Flavor; slider.value = '0'; toy.reset(flavor); mark() }
+  b.onclick = () => { flavor = b.dataset.flavor as Flavor; slider.value = '0'; toy.reset(flavor); sounds.reset(flavor); mark() }
 })
 function mark() { document.querySelectorAll<HTMLButtonElement>('[data-flavor]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.flavor === flavor))) }
 mark()

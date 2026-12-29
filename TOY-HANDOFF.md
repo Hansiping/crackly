@@ -23,6 +23,16 @@
 - WebGL 不可用时 `mountToy` 抛错且不留节点，宿主会回退到 `mock.ts`。
 - 另外两款在首次空闲时预建，切换时通常不用等待。
 
+## 分材质音效（需要 Codex 接入）
+
+`src/toy/sound.ts` 为三款玩具各做了一套合成音效，破壳前后的按压和松手声也不同。`src/main.tsx` 属于 Codex，我没有改动，接入只需：
+
+1. 引入 `import {createToySounds} from './toy/sound'`，在模块顶层写 `const sounds=createToySounds('strawberry')`，删除原来的 `sound` 函数。
+2. `emit` 里把 `if(!muted.current)sound(e)` 改为 `sounds.play(muted.current?undefined:audio,e)`。静音时也要调用，模块靠它记住是否已破壳。
+3. `reset(i)` 里在 `toy.current?.reset(...)` 之后加 `sounds.reset(flavors[i])`。
+
+音频上下文仍由宿主创建和关闭，静音行为不变。
+
 ## 实测（无界面 Chromium，软件渲染）
 
 - `npm run build` 通过；与 `origin/main`（54de9f9）在临时目录拼合后构建也通过。
