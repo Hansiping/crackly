@@ -1,4 +1,4 @@
-import type { Flavor, ToyEvent } from '../contract'
+import type { Flavor, ToyEvent, Worry } from '../contract'
 
 /**
  * Per-material sound effects, synthesised with Web Audio. No samples, no downloads.
@@ -8,7 +8,7 @@ import type { Flavor, ToyEvent } from '../contract'
  */
 export interface ToySounds {
   play(ctx: BaseAudioContext | undefined, event: ToyEvent): void
-  reset(flavor: Flavor): void
+  reset(flavor: Flavor, worry?:Worry): void
 }
 
 interface Bus { ctx: BaseAudioContext; out: AudioNode; noise: AudioBuffer }
@@ -157,9 +157,14 @@ const voices: Record<Flavor, Voice> = {
 }
 
 export function createToySounds(flavor: Flavor): ToySounds {
-  let open = false
+  let open = false, worry:Worry|undefined, ring:GainNode|undefined
+  function stopRing(){
+    ring?.disconnect()
+    ring=undefined
+  }
   return {
     play(ctx, event) {
+      if(event!=='press')stopRing()
       const wasOpen = open
       if (event === 'break') open = true
       if (ctx && ctx.state !== 'closed') {
@@ -167,10 +172,25 @@ export function createToySounds(flavor: Flavor): ToySounds {
         const kind = !wasOpen ? event : event === 'press' ? 'knead' : event === 'release' ? 'spring' : event
         out.gain.value = level[flavor][kind]
         out.connect(main.out)
-        voices[flavor][event]({ ...main, out }, ctx.currentTime + 0.004, wasOpen)
+        const b={ ...main, out }, t=ctx.currentTime+.004
+        if(worry==='alarm'&&!wasOpen&&event==='press'){
+          ring=out
+          for(let i=0;i<8;i++)chime(b,t+i*.082,1050+i%2*260,.107,.078/(1+i*.43))
+        }else if(worry==='limit'&&!wasOpen){
+          if(event==='press')snap(b,t,840,.9,.042,.29)
+          if(event==='crack')for(let i=0;i<6;i++)snap(b,t+.022*i,2800+Math.random()*2200,1.2,.035,.52/(1+i*.24))
+          if(event==='break'){
+            snap(b,t,1300,.6,.096,.94)
+            for(let i=0;i<11;i++)chime(b,t+i*i*.003,1600+Math.random()*2300,.19,.12/(1+i*.2))
+          }
+          if(event==='release')snap(b,t,1100,.9,.024,.13)
+        }else if(worry==='heart'&&!wasOpen&&event==='break'){
+          snap(b,t,3400,.8,.084,.62)
+          for(let i=0;i<14;i++)chime(b,t+i*.033,1200+Math.random()*2000,.36,.135/(1+i*.24))
+        }else voices[flavor][event](b,t,wasOpen)
         setTimeout(() => out.disconnect(), 2500)
       }
     },
-    reset(next) { flavor = next; open = false },
+    reset(next,key) { stopRing(); worry=key; flavor = next; open = false },
   }
 }

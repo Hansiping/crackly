@@ -218,6 +218,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   function simulate(dt: number) {
     clock += dt; sinceBreak += dt
     const { recipe, body, pieces } = model
+    soft.uRing.value = recipe.bells && down && !calm && !cracked ? .022*Math.sin(clock*69)*(1-pressure) : 0
     const cur = dents[active]
     if (down) {
       const k = 1 - Math.exp(-dt * 16)

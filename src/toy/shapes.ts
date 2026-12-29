@@ -20,6 +20,8 @@ export interface Recipe {
   core: { color: Color; deep: Color; rim: Color; roughness: number; clearcoat: number; env: number; lumps: number; glow: number }
   crumb: Color
   shadow: Color
+  bells?: boolean
+  notice?: boolean
   yaw: number
 }
 

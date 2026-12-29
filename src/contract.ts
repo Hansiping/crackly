@@ -1,5 +1,5 @@
 export type Flavor = 'strawberry' | 'chocolate' | 'ice'
-export type Worry = 'escape' | 'alarm' | 'ticket'
+export type Worry = 'limit' | 'alarm' | 'heart'
 export type ToyEvent = 'press' | 'crack' | 'break' | 'release'
 export interface Toy {
   // x,y in [0,1], origin top left. pressure in [0,1], 0 releases.

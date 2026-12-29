@@ -10,6 +10,7 @@ export const DENTS = 4
 export function softUniforms() {
   return {
     uPrint: { value: null as CanvasTexture | null },
+    uRing: {value:0},
     uPrinted: { value: false },
     uDent: { value: Array.from({ length: DENTS }, () => new Vector4()) },
     uPush: { value: Array.from({ length: DENTS }, () => new Vector3(0, 0, -1)) },
@@ -59,6 +60,8 @@ void soften(inout vec3 p, inout vec3 n, float amount){
 const shellVertex = /* glsl */ `
 varying vec3 vStamp;
 uniform vec2 uAxis;
+uniform bool uNotice;
+uniform float uRing;
 attribute vec4 aTag;
 uniform highp sampler2D uShards;
 varying vec4 vTag;
@@ -68,6 +71,8 @@ void place(inout vec3 p, inout vec3 n){
   // Project in the undeformed shell frame so each shard carries its own ink.
   float z = dot(p.xz, vec2(-uAxis.y, uAxis.x));
   vStamp = vec3(dot(p.xz, uAxis), p.y * .972 - z * .235, z);
+  if(uNotice) vStamp = vec3(p.xy * vec2(.5484,1.713),p.z*4.);
+  if(aTag.w>1.5 && p.y>.5) p.x+=uRing;
   int row = int(aTag.x + .5);
   vec4 a = texelFetch(uShards, ivec2(0, row), 0);
   vec4 q = texelFetch(uShards, ivec2(1, row), 0);
@@ -150,7 +155,7 @@ export function shellSkin(recipe: Recipe, shared: Soft, shards: DataTexture): Sk
   })
   return pair(material, {
     key: 'shell' + (s.glassy ? '-glass' : ''), vertex: shellVertex,
-    uniforms: { ...shared, uAxis: { value: new Vector2(Math.cos(recipe.yaw), Math.sin(recipe.yaw)) }, uShards: { value: shards }, uRim: { value: s.rim }, uCrackTint: { value: s.crack } },
+    uniforms: { ...shared, uNotice:{value:!!recipe.notice}, uAxis: { value: new Vector2(Math.cos(recipe.yaw), Math.sin(recipe.yaw)) }, uShards: { value: shards }, uRim: { value: s.rim }, uCrackTint: { value: s.crack } },
     head: 'uniform sampler2D uPrint; uniform bool uPrinted; varying vec3 vStamp; varying vec4 vTag; varying float vCrack; uniform vec3 uRim, uCrackTint;',
     color: `${s.glassy ? '\n      // Break faces only exist once the ice has cracked.\n      if (vTag.w > .5 && vCrack < .03) discard;' : ''}
       float glaze = step(vTag.w, .5);
