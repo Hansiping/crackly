@@ -39,12 +39,13 @@ nav button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:inset
 .focus article{width:min(96vw,72svh)}
 @media(max-height:755px){article{width:min(100%,41svh)}form{margin:10px 0}nav{margin:10px auto 0}}
 @media(max-width:360px){header button{padding:0 9px}nav button{font-size:11px}nav{gap:1px}}
-[data-prompt=true] .stage,[data-prompt=true] .actions{visibility:hidden}
-.hint{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;font-weight:600}
-.hint img{width:128px}
-.hint p{margin:8px 0}
+
 form:focus-within{box-shadow:0 0 0 2px var(--ink)}
 form input:focus-visible{outline:none}
-section:has(input:focus) nav button:has(img[src$="limit.webp"]) {position:relative}
-section:has(input:focus) nav img[src$="limit.webp"]{visibility:hidden}
-section:has(input:focus) nav button:has(img[src$="limit.webp"])::before{content:"∞";position:absolute;inset:0 0 22px;display:grid;place-items:center;font:700 29px Georgia}
+/* Leave the canvas mounted. The OS and in-app browser own the keyboard toolbar. */
+[data-prompt=true] :is(article,.actions,nav,.prints,small){visibility:hidden;pointer-events:none}
+[data-prompt=true] h1{font-size:21px;margin:0}
+[data-prompt=true] small{display:none}
+.hint{display:grid;place-items:center;gap:4px;margin-top:10px;font-size:14px;font-weight:600}
+.hint img{width:clamp(0px,calc(var(--visible, 100svh) - 308px),118px)}
+.hint p{margin:0}
