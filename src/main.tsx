@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import type {Toy,ToyEvent,MountToy} from './contract'
 import {mountToy as fallback} from './mock'
 import {createToySounds} from './toy/sound'
-import {photoPrint,textPrint} from './print'
+import {textPrint} from './print'
 import {matchWorry} from './objects/match'
 import {label} from './objects/models'
 import type {Worry} from './contract'
@@ -21,8 +21,8 @@ function App(){
  const match=matchWorry(stress)
  const names={limit:zh?'Codex 额度用完了':'Codex Limit',alarm:zh?'再睡五分钟':'Five More Minutes',heart:zh?'水晶爱心':'Crystal Heart'}
  const [print,stamp]=useState<HTMLCanvasElement|null>(null)
- const [enabled,enable]=useState(false),[failure,fail]=useState(false)
- const request=useRef(0),file=useRef<HTMLInputElement>(null)
+ const [enabled,enable]=useState(false)
+ const [editing,edit]=useState(false)
  const ref=useRef<HTMLDivElement>(null),toy=useRef<Toy|null>(null),muted=useRef(false)
  const t=(en:string,cn:string)=>zh?cn:en
  useEffect(()=>{
@@ -63,28 +63,16 @@ function App(){
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function apply(image:HTMLCanvasElement|null){
-   request.current++
-   fail(false)
    reset(idx)
    write('')
    stamp(image)
    toy.current?.setPrint?.(image)
- }
- async function upload(image?:File){
-   if(!image)return
-   const id=++request.current
-   try{
-     const canvas=await photoPrint(image)
-     if(id===request.current)apply(canvas)
-   }catch{if(id===request.current)fail(true)}
  }
  function makeObject(key:Worry){
    reset(idx,key)
    write('')
  }
  function reset(i:number,key?:Worry){
-   request.current++
-   fail(false)
    ref.current?.dispatchEvent(new Event('resettoy'))
    if(object||key)toy.current?.setPrint?.(key&&key!=='heart'?label(key):null)
    setObject(key)
@@ -105,21 +93,23 @@ function App(){
    if(match)makeObject(match)
    else if(stress.trim())apply(textPrint(stress.trim()))
  }
- return <main className={focus?'focus':''} data-look={object??flavors[idx]}>
+ const prompt=editing&&object==='limit'
+ return <main data-prompt={prompt} className={focus?'focus':''} data-look={object??flavors[idx]}>
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
  <button aria-pressed={!mute} onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button>
  <button className="zoom" aria-label={t(focus?'Exit focus':'Focus mode',focus?'退出沉浸':'沉浸模式')} aria-pressed={focus} onClick={()=>immerse(!focus)}>
  {focus?'×':<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>}</button></header>
  <section>
- {enabled&&<form onSubmit={e=>{e.preventDefault();submit()}}>
- <input aria-label={t("Worry","烦恼")} maxLength={32} value={stress} onChange={e=>{request.current++;if(print)apply(null);else if(broken||object)reset(idx);write(e.target.value)}} placeholder={t('Out of tokens? Heartbreak?','写下烦恼，试试「失恋」')}/>
+ {enabled&&<form autoComplete="off" onSubmit={e=>{e.preventDefault();submit()}}>
+ <input type="text" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" onFocus={()=>edit(true)} onBlur={()=>edit(false)} aria-label={t("Worry","烦恼")} maxLength={32} value={stress} onChange={e=>{if(print)apply(null);else if(broken||object)reset(idx);write(e.target.value)}} placeholder={t('Out of tokens? Heartbreak?','写下烦恼，试试「失恋」')}/>
  <button disabled={!stress.trim()}>{match?t('Make toy','生成玩具'):t('Print','印上去')}</button>
  </form>}
 
   <small>{count} · {t('CRACKS','已捏碎')}</small>
- <h1>{object?names[object]:(zh?['草莓奶油','巧克力流心','冰晶果冻']:['Strawberry Milk','Choco Lava','Crystal Ice'])[idx]}</h1>
+ <h1>{prompt?t('What’s on your mind?','想捏碎什么烦恼？'):object?names[object]:(zh?['草莓奶油','巧克力流心','冰晶果冻']:['Strawberry Milk','Choco Lava','Crystal Ice'])[idx]}</h1>
  <article><div ref={ref} className="stage"/><strong>{stress}</strong>
- {broken&&object==='limit'&&<span className="reward">∞</span>}</article>
+ {prompt&&<div className="hint"><img alt="" src="/toys/alarm.webp"/><p>{t('Try “Monday” to make an alarm clock','输入「不想早起」，生成闹钟')}</p></div>}
+ {!prompt&&broken&&object==='limit'&&<span className="reward">∞</span>}</article>
  <div className="actions"><p aria-live="polite">{broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
  <button onClick={()=>reset(idx,object)}>↻ {t('Reset','复原')}</button></div>
  <nav aria-label={t("Toys","玩具")}>
@@ -128,10 +118,8 @@ function App(){
  {flavors.map((f,i)=><button key={f} aria-pressed={!object&&i===idx} onClick={()=>{write('');reset(i)}}><img alt="" src={'/toys/'+f+'.webp'}/>{(zh?['草莓','巧克力','冰晶']:['Berry','Cocoa','Ice'])[i]}</button>)}
  </nav>
  {enabled?<div className="prints">
- <input ref={file} hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic" onChange={e=>{void upload(e.target.files?.[0]);e.target.value=''}}/>
- <button onClick={()=>file.current?.click()}>{t('＋ Photo toy','＋ 照片捏捏')}</button>
  {print&&<button onClick={()=>apply(null)}>{t('Remove print','移除图案')}</button>}
- <p role="status">{failure?t('Try a JPG or PNG.','请改用 JPG 或 PNG 照片'):object==='limit'?t('Toy only · No effect on your actual usage limit','仅供解压，不影响真实额度'):t('Center crop · Photos stay on this device','居中裁剪 · 照片仅在本机处理')}</p>
+ {!prompt&&object==='limit'&&<p role="status">{t('Toy only · No effect on your actual usage limit','仅供解压，不影响真实额度')}</p>}
  </div>:<p>{t('Enable WebGL 2 for 3D toys','开启 WebGL 2 体验 3D 玩具')}</p>}
  </section></main>
 }

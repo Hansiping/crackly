@@ -1,24 +1,7 @@
-// Downsample immediately. Only the square print is retained in memory.
 function blank() {
   const c = document.createElement('canvas')
   c.width = c.height = 512
   return c.getContext('2d')!
-}
-
-export async function photoPrint(file: File) {
-  const url = URL.createObjectURL(file)
-  try {
-    const img = new Image()
-    img.src = url
-    await img.decode()
-    const ctx = blank()
-    const w = img.naturalWidth, h = img.naturalHeight, size = Math.min(w,h)
-    ctx.beginPath()
-    ctx.roundRect(8,8,496,496,108)
-    ctx.clip()
-    ctx.drawImage(img,(w-size)/2,(h-size)/2,size,size,8,8,496,496)
-    return ctx.canvas
-  } finally { URL.revokeObjectURL(url) }
 }
 
 export function textPrint(text: string) {
