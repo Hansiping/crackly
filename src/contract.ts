@@ -8,4 +8,4 @@ export interface Toy {
   setPrint?(image: HTMLCanvasElement | null): void
   dispose(): void
 }
-export type MountToy = (host:HTMLElement, flavor:Flavor, emit:(event:ToyEvent)=>void)=>Toy
+export type MountToy = (host:HTMLElement, flavor:Flavor, emit:(event:ToyEvent)=>void, worry?:Worry)=>Toy

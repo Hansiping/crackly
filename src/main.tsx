@@ -7,15 +7,44 @@ import {textPrint} from './print'
 import {matchWorry} from './objects/match'
 import {label} from './objects/models'
 import {change, destination, initial, type Cycle, type Model} from './print-cycle'
+import type {Worry} from './contract'
 import './style.css'
 const modules=import.meta.glob<{mountToy:MountToy}>('./toy/index.ts',{eager:true})
 const worries=['alarm','limit','heart'] as const
 const flavors=['strawberry','chocolate','ice'] as const
 let audio:AudioContext|undefined
 const sounds=createToySounds('strawberry')
+const labels=new Map<Worry,HTMLCanvasElement>()
+/** Always a copy: textPrint() draws on the canvas it is given, so a shared one would keep old worries. */
+function labelFor(key:Worry){
+ let c=labels.get(key)
+ if(!c)labels.set(key,c=label(key))
+ const copy=document.createElement('canvas');copy.width=c.width;copy.height=c.height
+ copy.getContext('2d')!.drawImage(c,0,0)
+ return copy
+}
+/** Home-screen apps are resumed, not reloaded, so ask for updates on start and whenever we become visible. */
+function watchUpdates(found:(worker:ServiceWorker)=>void){
+ if(!import.meta.env.PROD||!('serviceWorker' in navigator))return
+ const sw=navigator.serviceWorker
+ // The very first install also fires controllerchange; only later ones are upgrades.
+ let had=!!sw.controller,reg:ServiceWorkerRegistration|undefined,gone=false
+ const check=()=>{if(!document.hidden)void reg?.update().catch(()=>{})}
+ const swap=()=>{if(had)location.reload();else had=true}
+ sw.addEventListener('controllerchange',swap);document.addEventListener('visibilitychange',check)
+ sw.register('/sw.js',{updateViaCache:'none'}).then(r=>{
+  if(gone)return
+  reg=r
+  const ready=()=>{if(r.waiting&&sw.controller)found(r.waiting)}
+  r.addEventListener('updatefound',()=>r.installing?.addEventListener('statechange',ready))
+  ready();check()
+ }).catch(error=>console.warn('Offline mode unavailable',error))
+ return ()=>{gone=true;sw.removeEventListener('controllerchange',swap);document.removeEventListener('visibilitychange',check)}
+}
 function App(){
  const [zh,language]=useState(navigator.language.startsWith('zh')),[mute,silence]=useState(false),[stress,write]=useState('')
- const [focus,immerse]=useState(false)
+ const [focus,immerse]=useState(false),[fresh,offer]=useState<ServiceWorker|null>(null)
+ useEffect(()=>watchUpdates(offer),[])
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
  const [cycle,renderCycle]=useState(initial)
  const current=useRef(initial)
@@ -39,7 +68,8 @@ function App(){
  function escape(e:KeyboardEvent){if(e.key==='Escape')immerse(false)}
  window.addEventListener('keydown',escape)
  function emit(e:ToyEvent){
- sounds.play(muted.current?undefined:audio,e)
+ // A locked context would queue everything and play it as one burst when the finger lifts.
+ sounds.play(muted.current||audio?.state!=='running'?undefined:audio,e)
  if(e==='break'&&!current.current.broken){
    const next=change(current.current,{type:'break'})
    current.current=next
@@ -53,8 +83,11 @@ function App(){
    navigator.vibrate?.(22)
  }
  }
+ // Touch only unlocks audio when the finger lifts, so use every tap on the page.
+ function unlock(){if(!muted.current&&window.AudioContext){audio??=new AudioContext();if(audio.state!=='running')void audio.resume()}}
+ for(const type of ['pointerup','click','keydown'])window.addEventListener(type,unlock,true)
  const mount=modules['./toy/index.ts']?.mountToy??fallback
- try{toy.current=mount(host,'strawberry',emit)}catch{host.replaceChildren();toy.current=fallback(host,'strawberry',emit)}
+ try{toy.current=mount(host,'strawberry',emit,worries[0])}catch{host.replaceChildren();toy.current=fallback(host,'strawberry',emit)}
  enable(!!toy.current.setPrint)
  show(toy.current.setPrint?initial:{...initial,model:'strawberry'})
  let id=-1,frame=0,x=.5,y=.5,start=0,a=0,b=0
@@ -71,19 +104,19 @@ function App(){
  function stop(){if(id===-1)return;id=-1;cancelAnimationFrame(frame);toy.current?.squeeze(x,y,0)}
  host.onpointerdown=e=>{
  if(id!==-1||e.button!==0)return
- if(!muted.current&&window.AudioContext){audio??=new AudioContext();void audio.resume()}
+ unlock()
  id=e.pointerId;host.setPointerCapture(id);move(e);a=x;b=y;start=performance.now();tick()
  }
  host.onpointermove=move
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)stop()}
  window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop)
  host.addEventListener('resettoy',stop)
- return ()=>{clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
+ return ()=>{for(const type of ['pointerup','click','keydown'])window.removeEventListener(type,unlock,true);clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function paint(next:Cycle){
    const key=next.model
-   const base=key==='alarm'||key==='limit'?label(key):null
+   const base=key==='alarm'||key==='limit'?labelFor(key):null
    toy.current?.setPrint?.(next.ink?textPrint(next.ink,base):base)
  }
  function show(next:Cycle){
@@ -126,6 +159,7 @@ function App(){
  },[editing])
  const prompt=editing&&!ink
  return <main data-prompt={prompt} className={focus?'focus':''} data-look={model}>
+ {fresh&&<button className="update" onClick={()=>fresh.postMessage('activate')}>{t('New version · tap to refresh','有新版本，点此刷新')}</button>}
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
  <button aria-pressed={!mute} onClick={()=>{muted.current=!mute;silence(!mute);if(!mute){void audio?.close();audio=undefined}}}>{mute?t('Muted','静音'):t('Sound on','声音开')}</button>
  <button className="zoom" aria-label={t(focus?'Exit focus':'Focus mode',focus?'退出沉浸':'沉浸模式')} aria-pressed={focus} onClick={()=>immerse(!focus)}>
@@ -160,7 +194,3 @@ function App(){
  </section></main>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
-
-if(import.meta.env.PROD && 'serviceWorker' in navigator){
- navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(error=>console.warn('Offline mode unavailable',error))
-}

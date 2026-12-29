@@ -1,7 +1,8 @@
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(cacheName)
   await Promise.all(assets.map(async path=>{
-    const response=await fetch(path,{cache:'reload',redirect:'error'})
+    // Many hosts redirect /index.html to /, so ask for the canonical address.
+    const response=await fetch(path==='/index.html'?'/':path,{cache:'reload',redirect:'error'})
     if(!response.ok||response.type!=='basic'||(path!=='/index.html'&&response.headers.get('content-type')?.includes('text/html'))) throw Error(path)
     await cache.put(path,response)
   }))
@@ -21,3 +22,4 @@ self.addEventListener('fetch',event=>{
     return (await cache.match(path)) || fetch(event.request)
   })())
 })
+self.addEventListener('message',event=>{if(event.data==='activate')void self.skipWaiting()})

@@ -54,3 +54,10 @@ form button[type=submit]{white-space:nowrap;padding-inline:10px}
 nav button:disabled{opacity:.4;cursor:default}
 .actions button{white-space:nowrap}
 .prints p{line-height:1.6;margin:6px}
+@media(orientation:landscape) and (max-height:500px){
+main:not(.focus) section{max-width:760px;display:grid;grid-template-columns:min(76svh,44vw) 1fr;column-gap:20px;align-items:center}
+main:not(.focus) article{grid-column:1;grid-row:1/7;width:100%}
+main:not(.focus) :is(form,small,h1,.hint,.actions,nav,.prints){grid-column:2;margin-block:3px}
+main:not(.focus) nav img{max-width:44px}}
+@media(max-width:374px){header button{min-width:44px}}
+.update{display:block;margin:0 auto 8px;background:var(--ink);color:white}

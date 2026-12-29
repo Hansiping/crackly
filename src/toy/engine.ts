@@ -17,6 +17,8 @@ const FRAME = 1.4
 export interface EngineOptions {
   /** Preview and tests only: disables the internal clock so frames can be stepped. */
   manual?: boolean
+  /** Build this object first instead of `first`. */
+  worry?: Worry
   quality?: 'high' | 'low'
 }
 export interface Engine extends Toy {
@@ -423,7 +425,7 @@ export function createToy(host: HTMLElement, first: Flavor, emit: (event: ToyEve
   const onVisible = () => { if (!document.hidden) wake() }
 
   try {
-    use(first)
+    use(first, options.worry)
     resize()
   } catch (error) {
     // Leave no half-built canvas behind: the host falls back to its own toy.
