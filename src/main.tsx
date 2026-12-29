@@ -50,7 +50,7 @@ function App(){
  const [zh,language]=useState(navigator.language.startsWith('zh')),[mute,silence]=useState(false),[stress,write]=useState('')
  const [focus,immerse]=useState(false),[fresh,offer]=useState<ServiceWorker|null>(null)
  useEffect(()=>watchUpdates(offer),[])
- const [locked,setLocked]=useState(true)
+ const pending=useRef<{event:ToyEvent,until:number}|null>(null)
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
  const [cycle,renderCycle]=useState(initial)
  const current=useRef(initial)
@@ -70,6 +70,7 @@ function App(){
  const ref=useRef<HTMLDivElement>(null),toy=useRef<Toy|null>(null),muted=useRef(false)
  const t=(en:string,cn:string)=>zh?cn:en
  function closeAudio(){
+   pending.current=null
    const ctx=audio
    audio=undefined
    if(ctx){ctx.onstatechange=null;void ctx.close().catch(()=>{})}
@@ -81,21 +82,25 @@ function App(){
      route('playback')
      if(!audio||audio.state==='closed')audio=new AudioContext()
      const ctx=audio
-     function sync(){if(ctx===audio)setLocked(ctx.state!=='running')}
-     ctx.onstatechange=sync
      function ready(){
-       sync()
+       if(audio!==ctx || ctx.state!=='running')return
+       const last=pending.current
+       pending.current=null
+       if(last && performance.now()<last.until)sounds.play(ctx,last.event)
+     }
+     ctx.onstatechange=ready
+     function resumed(){
+       ready()
        if(check && audio===ctx && ctx.state==='running')confirmSound(ctx)
      }
-     if(ctx.state==='running')ready()
-     else void ctx.resume().then(ready).catch(sync)
-   }catch{setLocked(true)}
+     if(ctx.state==='running')resumed()
+     else void ctx.resume().then(resumed).catch(()=>{})
+   }catch{/* Keep the toy playable if the browser blocks audio. */}
  }
  function toggleSound(){
-   if(!muted.current && audio?.state==='running'){
+   if(!muted.current){
      muted.current=true
      silence(true)
-     setLocked(true)
      closeAudio()
    }else{
      // A context interrupted by a call or a tab change can stick on iOS.
@@ -111,7 +116,12 @@ function App(){
  window.addEventListener('keydown',escape)
  function emit(e:ToyEvent){
  // A locked context would queue everything and play it as one burst when the finger lifts.
- sounds.play(muted.current||audio?.state!=='running'?undefined:audio,e)
+ const live=!muted.current && audio?.state==='running'?audio:undefined
+ // Retain only the current gesture phase, never a backlog. Safari may
+ // authorize sound at touchend, after the press has already finished.
+ pending.current=!live&&!muted.current && (e==='press'||e==='release')
+   ? {event:e,until:performance.now()+800}:null
+ sounds.play(live,e)
  if(e==='break'&&!current.current.broken){
    const next=change(current.current,{type:'break'})
    current.current=next
@@ -129,7 +139,7 @@ function App(){
    if(event.target instanceof Element && event.target.closest('.sound'))return
    unlock()
  }
- for(const type of ['touchend','pointerup','click','keydown'])window.addEventListener(type,gesture,true)
+ for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.addEventListener(type,gesture,true)
  const mount=modules['./toy/index.ts']?.mountToy??fallback
  try{toy.current=mount(host,'strawberry',emit,worries[0])}catch{host.replaceChildren();toy.current=fallback(host,'strawberry',emit)}
  enable(!!toy.current.setPrint)
@@ -155,7 +165,7 @@ function App(){
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)stop()}
  window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop)
  host.addEventListener('resettoy',stop)
- return ()=>{for(const type of ['touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
+ return ()=>{for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function paint(next:Cycle){
@@ -166,6 +176,7 @@ function App(){
  function show(next:Cycle){
    clearTimeout(fade.current)
    ref.current?.dispatchEvent(new Event('resettoy'))
+   pending.current=null
    current.current=next
    renderCycle(next)
    const key=next.model
@@ -205,8 +216,8 @@ function App(){
  return <main data-prompt={prompt} className={focus?'focus':''} data-look={model}>
  {fresh&&<button className="update" onClick={()=>fresh.postMessage('activate')}>{t('New version · tap to refresh','有新版本，点此刷新')}</button>}
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
- <button className="sound" aria-pressed={!mute&&!locked} onClick={toggleSound} disabled={!window.AudioContext}>
- {!window.AudioContext?t('No audio','不支持音频'):mute?t('Muted','静音'):locked?t('Enable','点此开声'):t('Sound on','声音开')}</button>
+ <button className="sound" aria-pressed={!mute&&!!window.AudioContext} onClick={toggleSound} disabled={!window.AudioContext}>
+ {!window.AudioContext?t('No audio','不支持音频'):mute?t('Muted','静音'):t('Sound on','声音开')}</button>
  <button className="zoom" aria-label={t(focus?'Exit focus':'Focus mode',focus?'退出沉浸':'沉浸模式')} aria-pressed={focus} onClick={()=>immerse(!focus)}>
  {focus?'×':<svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>}</button></header>
  <section>
@@ -226,7 +237,7 @@ function App(){
  {!prompt&&broken&&object==='limit'&&<span className="reward">∞</span>}</article>
  <div className="actions"><p aria-live="polite">{released?t('Worry crushed. Take a breath ♡','烦恼已捏碎，辛苦啦 ♡'):
  broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):
- locked&&!mute?t('Tap once for sound, then hold','先轻点开声，再长按捏碎'):ink?t('Printed on '+names[model]+' · Hold to crush','已印在'+names[model]+'上 · 长按捏碎'):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
+ ink?t('Printed on '+names[model]+' · Hold to crush','已印在'+names[model]+'上 · 长按捏碎'):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
  <button onClick={()=>show(change(cycle,{type:'reset'}))}>↻ {released?t('Again','再捏一次'):t('Reset','复原')}</button></div>
  <nav aria-label={t("Toys","玩具")}>
  {[...(enabled?worries:[]),...flavors].map(key=><button key={key} disabled={!!ink&&key==='limit'} aria-pressed={model===key} onClick={()=>show(change(cycle,{type:'select',model:key}))}>
