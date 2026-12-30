@@ -60,8 +60,9 @@ function probe(){
   const connect=AudioNode.prototype.connect
   AudioNode.prototype.connect=function(to,...rest){
     if(to instanceof AudioDestinationNode&&!(this instanceof AnalyserNode)&&this.context instanceof Real){
-      const meter=this.context.createAnalyser();meter.fftSize=2048;connect.call(this,meter)
-      const data=new Float32Array(2048),ctx=this.context
+      // A window of 0.7 s: a short one misses sounds whenever rendering holds up the timer.
+      const meter=this.context.createAnalyser();meter.fftSize=32768;connect.call(this,meter)
+      const data=new Float32Array(32768),ctx=this.context
       const timer=setInterval(()=>{
         if(ctx.state==='closed')return clearInterval(timer)
         meter.getFloatTimeDomainData(data);let p=0;for(const v of data)p=Math.max(p,Math.abs(v))
@@ -145,9 +146,10 @@ export async function phone(browser,url,{width=390,height=844,locale='zh-CN',con
  * A page nobody has touched yet. Playwright's evaluate() and locators run with userGesture:true,
  * which silently unlocks audio and hides first-touch bugs, so this path uses raw CDP only.
  */
-export async function coldPhone(browser,url,{width=390,height=844}={}){
+export async function coldPhone(browser,url,{width=390,height=844,init}={}){
   const context=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true,deviceScaleFactor:1,locale:'zh-CN'})
   await context.addInitScript(probe)
+  if(init)await context.addInitScript(init)
   const page=await context.newPage(),cdp=await context.newCDPSession(page)
   await page.goto(url)
   await sleep(3500)
@@ -160,7 +162,35 @@ export async function coldPhone(browser,url,{width=390,height=844}={}){
   const box=sel=>read(`(r=>({x:r.x+r.width/2,y:r.y+r.height/2}))(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`)
   return {context,read,
     down:async(sel='.stage')=>send('touchStart',[{...await box(sel),id:0}]),
+    page,box,
     slide:async dx=>{const point=await box('.stage');await send('touchMove',[{...point,x:point.x+dx,id:0}])},
     up:()=>send('touchEnd',[])}
+}
+/**
+ * MODEL of the iPhone rule, not Safari itself. Page script for coldPhone({init: iosTapRule}).
+ * Sound is granted only while a finished tap is handled: one finger, at most 45 px and 0.75 s
+ * (singleTapMovementThreshold and singleTapTimeThreshold in WebKit's WKTouchEventsGestureRecognizer.mm).
+ * That a slide grants nothing is WebKit bug 212117. Chromium alone unlocks on any touchend and hides the problem.
+ */
+export function iosTapRule(){
+  let x=0,y=0,at=0,tap=false,until=0
+  const active=()=>performance.now()<until
+  const measure=e=>{const t=e.touches[0]??e.changedTouches[0];tap&&=e.touches.length<2&&Math.abs(t.clientX-x)<=45&&Math.abs(t.clientY-y)<=45&&performance.now()-at<=750}
+  addEventListener('touchstart',e=>{if(!e.isTrusted)return;const t=e.touches[0];tap=e.touches.length===1;x=t.clientX;y=t.clientY;at=performance.now()},{capture:true,passive:true})
+  addEventListener('touchmove',measure,{capture:true,passive:true})
+  addEventListener('touchend',e=>{measure(e);if(tap&&e.isTrusted)until=performance.now()+1000;tap=false},{capture:true,passive:true})
+  let been=false
+  Object.defineProperty(navigator,'userActivation',{configurable:true,get:()=>({get isActive(){return active()},get hasBeenActive(){return been||=until>0}})})
+  const Real=window.AudioContext
+  window.AudioContext=class extends Real{
+    #granted=active()
+    constructor(...a){super(...a);if(!this.#granted)void super.suspend()}
+    resume(){
+      this.#granted||=active()
+      return this.#granted?super.resume():new Promise(()=>{}) // WebKit keeps the promise pending, it does not reject
+    }
+  }
+  const supports=CSS.supports.bind(CSS)
+  CSS.supports=(...a)=>a[0]==='-webkit-touch-callout'||supports(...a)
 }
 export const TOYS=['limit','alarm','heart','strawberry','chocolate','ice']

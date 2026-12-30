@@ -187,6 +187,7 @@ test('A11 sound button reflects activation, mute, interruption and recovery',asy
     await sleep(700)
     assert.equal(await pressed(),'true')
     assert.ok(await peak()>0)
+    await sleep(900) // let the confirmation leave the meter window
     await p.qa(()=>__qa.contexts.at(-1).suspend())
     await sleep(500)
     assert.equal(await pressed(),'true')

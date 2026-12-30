@@ -27,6 +27,9 @@ strong,.reward{position:absolute;top:46%;left:15%;width:70%;pointer-events:none;
 .reward{top:50%;transform:translateY(-50%);font:bold 75px Georgia;text-shadow:0 3px 9px #007749aa}
 .actions{justify-content:center;gap:16px}
 .actions p{margin:0;font-size:14px;font-weight:600}
+.actions .tap{padding:8px 14px;border-radius:20px;background:#ffffffd9;animation:tap 1.6s ease-in-out infinite}
+@keyframes tap{50%{transform:scale(1.05)}}
+@media(prefers-reduced-motion:reduce){.actions .tap{animation:none}}
 nav{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:4px;margin:clamp(12px,2svh,22px) auto 6px;padding:7px 5px;border-radius:24px;background:#ffffff91;box-shadow:0 5px 20px #8b405312}
 nav button{display:flex;min-width:0;align-items:center;flex-direction:column;justify-content:end;padding:2px 0 8px;border-radius:17px;background:transparent;font-size:12px;gap:2px}
 nav img{width:100%;max-width:63px;aspect-ratio:1;object-fit:contain}

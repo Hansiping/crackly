@@ -9,6 +9,10 @@ import {label} from './objects/models'
 import {change, destination, initial, type Cycle, type Model} from './print-cycle'
 import type {Worry} from './contract'
 import './style.css'
+// iPhone and iPad only (every browser there is WebKit). It grants sound to a tap, never to a slide. See AUDIO-HANDOFF.md.
+const tapOnly=!!window.AudioContext && !!window.CSS?.supports('-webkit-touch-callout','none')
+const debugAudio=(import.meta.env.DEV||import.meta.env.VITE_AUDIO_DEBUG==='1') && new URLSearchParams(location.search).has('audio-debug')
+if(debugAudio)void import('./dev/audio-debug').then(m=>m.mountAudioDebug(()=>audio))
 const modules=import.meta.glob<{mountToy:MountToy}>('./toy/index.ts',{eager:true})
 const worries=['alarm','limit','heart'] as const
 const flavors=['strawberry','chocolate','ice'] as const
@@ -51,6 +55,10 @@ function App(){
  const [focus,immerse]=useState(false),[fresh,offer]=useState<ServiceWorker|null>(null)
  useEffect(()=>watchUpdates(offer),[])
  const pending=useRef<{event:ToyEvent,until:number}|null>(null)
+ // The browser is still withholding sound and is waiting for a tap.
+ const [locked,setLocked]=useState(tapOnly && !navigator.userActivation?.hasBeenActive)
+ const lockedNow=useRef(locked),probe=useRef<number|undefined>(undefined)
+ function lock(value:boolean){lockedNow.current=value;setLocked(value)}
  const [count,setCount]=useState(()=>{try{return Number(localStorage.cracked)||0}catch{return 0}})
  const [cycle,renderCycle]=useState(initial)
  const current=useRef(initial)
@@ -82,16 +90,23 @@ function App(){
      route('playback')
      if(!audio||audio.state==='closed')audio=new AudioContext()
      const ctx=audio
+     let confirmed=false
+     function confirm(){
+       if(!confirmed)confirmSound(ctx)
+       confirmed=true
+     }
      function ready(){
        if(audio!==ctx || ctx.state!=='running')return
-       const last=pending.current
+       const asked=lockedNow.current,last=pending.current
+       if(asked)lock(false)
        pending.current=null
        if(last && performance.now()<last.until)sounds.play(ctx,last.event)
+       else if(asked)confirm() // Answer the tap we asked for.
      }
      ctx.onstatechange=ready
      function resumed(){
        ready()
-       if(check && audio===ctx && ctx.state==='running')confirmSound(ctx)
+       if(check && audio===ctx && ctx.state==='running')confirm()
      }
      if(ctx.state==='running')resumed()
      else void ctx.resume().then(resumed).catch(()=>{})
@@ -125,6 +140,9 @@ function App(){
      pending.current=null
      sounds.play(live,'break')
    }
+ }else if(e==='release' && !live && pending.current?.event==='press' && performance.now()<pending.current.until){
+   // The first tap unlocks sound as it lifts. Let it answer with the press (the clock rings), not the tiny release.
+   sounds.play(undefined,e)
  }else{
    pending.current=live||muted.current||e==='crack'?null:
      {event:e,until:e==='break'?Infinity:performance.now()+800}
@@ -146,6 +164,10 @@ function App(){
  function gesture(event:Event){
    if(event.target instanceof Element && event.target.closest('.sound'))return
    unlock()
+   if(event.type==='touchstart')return
+   // Ask for a tap only after a finished gesture has really failed to start the context.
+   clearTimeout(probe.current)
+   probe.current=window.setTimeout(()=>{if(!muted.current && window.AudioContext && audio?.state!=='running')lock(true)},350)
  }
  for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.addEventListener(type,gesture,true)
  const mount=modules['./toy/index.ts']?.mountToy??fallback
@@ -175,7 +197,7 @@ function App(){
  host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)cancel()}
  window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel)
  host.addEventListener('resettoy',stop)
- return ()=>{for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',cancel)}
+ return ()=>{for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(probe.current);clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',cancel)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function paint(next:Cycle){
@@ -223,6 +245,7 @@ function App(){
    return ()=>{viewport?.removeEventListener('resize',fit);root?.style.removeProperty('--visible')}
  },[editing])
  const prompt=editing&&!ink
+ const askTap=locked&&!mute
  return <main data-prompt={prompt} className={focus?'focus':''} data-look={model}>
  {fresh&&<button className="update" onClick={()=>fresh.postMessage('activate')}>{t('New version · tap to refresh','有新版本，点此刷新')}</button>}
  <header><b>Crackly</b><button onClick={()=>language(!zh)}>{zh?'EN':'中文'}</button>
@@ -245,7 +268,9 @@ function App(){
  <p>{target==='limit'?t('The limit card has a fixed message.','额度卡使用固定提示，不印自定义文字'):t('Print on '+names[target]+' · Clears when crushed','将印在'+names[target]+'上 · 捏碎后消失')}</p></div>}
  <article><div ref={ref} className="stage"/>
  {!prompt&&broken&&object==='limit'&&<span className="reward">∞</span>}</article>
- <div className="actions"><p aria-live="polite">{released?t('Worry crushed. Take a breath ♡','烦恼已捏碎，辛苦啦 ♡'):
+ <div className="actions"><p aria-live="polite" className={askTap?'tap':undefined}>{askTap?
+ broken?t('No sound yet? Tap once','还没声音？轻点一下就好'):t('Tap once for sound, then squeeze','轻点一下开声，再揉捏'):
+ released?t('Worry crushed. Take a breath ♡','烦恼已捏碎，辛苦啦 ♡'):
  broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):
  ink?t('Printed on '+names[model]+' · Hold to crush','已印在'+names[model]+'上 · 长按捏碎'):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
  <button onClick={()=>show(change(cycle,{type:'reset'}))}>↻ {released?t('Again','再捏一次'):t('Reset','复原')}</button></div>
