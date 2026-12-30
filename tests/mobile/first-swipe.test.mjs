@@ -24,7 +24,7 @@ async function swipe(p,{during}={}){
   await p.up();await sleep(700)
   return mid
 }
-async function tap(p,sel){await p.down(sel);await sleep(60);await p.up();await sleep(500)}
+async function tap(p,sel){await p.tap(sel);await sleep(500)}
 
 test('S1 native: where a slide may unlock sound, it does, and nobody is asked to tap',async t=>{
   const p=await coldPhone(browser,site.url)
@@ -58,7 +58,9 @@ test('S2 model: the first slide stays silent, says so, queues nothing; one tap t
 test('S3 model: a first tap on the clock rings it once, then slides are heard',async t=>{
   const p=await coldPhone(browser,site.url,{init:iosTapRule})
   try{
+    assert.equal((await p.read(SEEN)).ask,'轻点叫醒闹钟')
     await tap(p);await sleep(500)
+    assert.equal(await p.read("document.querySelector('.actions p').textContent"),'捏碎它，再睡五分钟。')
     const r=await p.read(SEEN);t.diagnostic(JSON.stringify(r))
     assert.equal(r.starts,24,'eight bell strokes of three partials, once');assert.equal(r.cracked,'0');assert.equal(r.ask,null);assert.ok(r.peak>0)
     await clear(p);const mid=await swipe(p,{during:true})
@@ -91,4 +93,18 @@ test('S5 model: mute hides the request and stays silent, unmute is itself the ta
 test('S6 the diagnosis panel is not in the production build',async()=>{
   for(const f of (await readdir(join(DIST,'assets'))).filter(f=>f.endsWith('.js')))
     assert.ok(!(await readFile(join(DIST,'assets',f),'utf8')).includes('audio-debug'),f)
+})
+
+test('S7 model: tapping outside right after a silent break cannot replay it',async t=>{
+  const p=await coldPhone(browser,site.url,{init:iosTapRule})
+  try{
+    await p.down();await p.slide(80);await sleep(1200)
+    await p.up()
+    await tap(p,'header b')
+    const r=await p.read(SEEN)
+    t.diagnostic(JSON.stringify(r))
+    assert.equal(r.cracked,'1')
+    assert.equal(r.starts,2,'only the confirmation, no delayed break')
+    assert.equal(r.ask,null)
+  }finally{await p.context.close()}
 })

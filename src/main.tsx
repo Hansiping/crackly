@@ -9,7 +9,7 @@ import {label} from './objects/models'
 import {change, destination, initial, type Cycle, type Model} from './print-cycle'
 import type {Worry} from './contract'
 import './style.css'
-// iPhone and iPad only (every browser there is WebKit). It grants sound to a tap, never to a slide. See AUDIO-HANDOFF.md.
+// Show an early hint on likely iOS WebKit devices. The actual audio state decides when to hide it.
 const tapOnly=!!window.AudioContext && !!window.CSS?.supports('-webkit-touch-callout','none')
 const debugAudio=(import.meta.env.DEV||import.meta.env.VITE_AUDIO_DEBUG==='1') && new URLSearchParams(location.search).has('audio-debug')
 if(debugAudio)void import('./dev/audio-debug').then(m=>m.mountAudioDebug(()=>audio))
@@ -161,6 +161,17 @@ function App(){
    navigator.vibrate?.(22)
  }
  }
+ // A new gesture must never authorize the previous swipe's sound.
+ function begin(event:Event){
+   pending.current=null
+   const toy=current.current
+   if(lockedNow.current && !muted.current && toy.model==='alarm' && !toy.broken &&
+      event.target instanceof Element && event.target.closest('.actions .tap')){
+     pending.current={event:'press',until:performance.now()+800}
+   }
+ }
+ window.addEventListener('pointerdown',begin,true)
+ window.addEventListener('keydown',begin,true)
  function gesture(event:Event){
    if(event.target instanceof Element && event.target.closest('.sound'))return
    unlock()
@@ -197,7 +208,10 @@ function App(){
  host.onpointercancel=host.onlostpointercapture=e=>{if(id===e.pointerId)cancel()}
  window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel)
  host.addEventListener('resettoy',stop)
- return ()=>{for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(probe.current);clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',cancel)}
+ return ()=>{
+ window.removeEventListener('pointerdown',begin,true)
+ window.removeEventListener('keydown',begin,true)
+ for(const type of ['touchstart','touchend','pointerup','click','keydown'])window.removeEventListener(type,gesture,true);closeAudio();clearTimeout(probe.current);clearTimeout(fade.current);stop();window.removeEventListener('keydown',escape);toy.current?.dispose();window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',cancel)}
  },[])
  useEffect(()=>{try{localStorage.cracked=String(count)}catch{}},[count])
  function paint(next:Cycle){
@@ -269,10 +283,12 @@ function App(){
  <article><div ref={ref} className="stage"/>
  {!prompt&&broken&&object==='limit'&&<span className="reward">∞</span>}</article>
  <div className="actions"><p aria-live="polite" className={askTap?'tap':undefined}>{askTap?
- broken?t('No sound yet? Tap once','还没声音？轻点一下就好'):t('Tap once for sound, then squeeze','轻点一下开声，再揉捏'):
+ broken?t('No sound yet? Tap once','还没声音？轻点一下就好'):
+ object==='alarm'?t('Tap to wake me up','轻点叫醒闹钟'):t('Tap once for sound, then squeeze','轻点一下开声，再揉捏'):
  released?t('Worry crushed. Take a breath ♡','烦恼已捏碎，辛苦啦 ♡'):
  broken?(object?payoff[object]:t('Gone! Squeeze again or reset.','碎啦！继续揉揉或复原')):
- ink?t('Printed on '+names[model]+' · Hold to crush','已印在'+names[model]+'上 · 长按捏碎'):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
+ ink?t('Printed on '+names[model]+' · Hold to crush','已印在'+names[model]+'上 · 长按捏碎'):
+ object==='alarm'&&!mute?t('Now crush me. Five more minutes.','捏碎它，再睡五分钟。'):t('Press and hold to crack','按住玩具，捏碎脆皮')}</p>
  <button onClick={()=>show(change(cycle,{type:'reset'}))}>↻ {released?t('Again','再捏一次'):t('Reset','复原')}</button></div>
  <nav aria-label={t("Toys","玩具")}>
  {[...(enabled?worries:[]),...flavors].map(key=><button key={key} disabled={!!ink&&key==='limit'} aria-pressed={model===key} onClick={()=>show(change(cycle,{type:'select',model:key}))}>

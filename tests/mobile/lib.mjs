@@ -161,6 +161,13 @@ export async function coldPhone(browser,url,{width=390,height=844,init}={}){
   const send=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
   const box=sel=>read(`(r=>({x:r.x+r.width/2,y:r.y+r.height/2}))(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`)
   return {context,read,
+    // Send the lift on schedule even if software rendering delays the start ACK.
+    async tap(sel='.stage'){
+      const point=await box(sel)
+      const start=send('touchStart',[{...point,id:0}])
+      await sleep(60)
+      await Promise.all([start,send('touchEnd',[])])
+    },
     down:async(sel='.stage')=>send('touchStart',[{...await box(sel),id:0}]),
     page,box,
     slide:async dx=>{const point=await box('.stage');await send('touchMove',[{...point,x:point.x+dx,id:0}])},
@@ -175,8 +182,8 @@ export async function coldPhone(browser,url,{width=390,height=844,init}={}){
 export function iosTapRule(){
   let x=0,y=0,at=0,tap=false,until=0
   const active=()=>performance.now()<until
-  const measure=e=>{const t=e.touches[0]??e.changedTouches[0];tap&&=e.touches.length<2&&Math.abs(t.clientX-x)<=45&&Math.abs(t.clientY-y)<=45&&performance.now()-at<=750}
-  addEventListener('touchstart',e=>{if(!e.isTrusted)return;const t=e.touches[0];tap=e.touches.length===1;x=t.clientX;y=t.clientY;at=performance.now()},{capture:true,passive:true})
+  const measure=e=>{const t=e.touches[0]??e.changedTouches[0];tap&&=e.touches.length<2&&Math.abs(t.clientX-x)<=45&&Math.abs(t.clientY-y)<=45&&e.timeStamp-at<=750}
+  addEventListener('touchstart',e=>{if(!e.isTrusted)return;const t=e.touches[0];tap=e.touches.length===1;x=t.clientX;y=t.clientY;at=e.timeStamp},{capture:true,passive:true})
   addEventListener('touchmove',measure,{capture:true,passive:true})
   addEventListener('touchend',e=>{measure(e);if(tap&&e.isTrusted)until=performance.now()+1000;tap=false},{capture:true,passive:true})
   let been=false
